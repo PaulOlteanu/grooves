@@ -8,11 +8,11 @@ pub struct Playlist {
     pub name: String,
     pub owner_id: i32,
     #[sqlx(json)]
-    pub elements: Vec<PlaylistElement>,
+    pub albums: Vec<Album>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct PlaylistElement {
+pub struct Album {
     pub name: String,
     pub image_url: String,
     pub artists: String,

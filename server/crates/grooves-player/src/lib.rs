@@ -1,4 +1,4 @@
-pub mod connection;
-pub mod manager;
-pub mod player;
+pub mod connector;
+pub mod controller;
+pub mod registry;
 mod util;

@@ -6,7 +6,7 @@ use axum::response::IntoResponse;
 use axum::routing::get;
 use axum::{Extension, Json, Router};
 use axum_macros::debug_handler;
-use grooves_model::{PlaylistElement, Song, User};
+use grooves_model::{Album, Song, User};
 use itertools::Itertools;
 use rspotify::model::{AlbumId, SearchResult, SearchType};
 use rspotify::prelude::{BaseClient, Id};
@@ -16,7 +16,7 @@ use tracing::{debug, info};
 
 use crate::error::{GroovesError, GroovesResult};
 use crate::util::spotify;
-use crate::{middleware, AppState};
+use crate::{AppState, middleware};
 
 pub fn router(state: AppState) -> Router<AppState> {
     info!("Creating spotify api routes");
@@ -141,7 +141,7 @@ async fn album_to_element(
             .await?;
     }
 
-    let response: PlaylistElement = PlaylistElement {
+    let response = Album {
         name: album.name,
         artists,
         image_url: image_url.to_string(),

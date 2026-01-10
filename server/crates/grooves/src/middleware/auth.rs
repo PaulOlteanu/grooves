@@ -4,8 +4,8 @@ use axum::response::Response;
 use grooves_model::User;
 use tracing::warn;
 
-use crate::error::{GroovesError, GroovesResult};
 use crate::AppState;
+use crate::error::{GroovesError, GroovesResult};
 
 pub async fn auth(
     State(state): State<AppState>,
@@ -29,12 +29,20 @@ pub async fn auth(
 
     let auth_token = &auth_header[7..];
 
-    let user: User = sqlx::query_as(r#"SELECT "user".* FROM session JOIN "user" ON session.user_id = "user".id WHERE session.token=$1"#)
-        .bind(auth_token)
-        .fetch_optional(&state.db_pool)
-        .await?
+    let user = get_user(state, auth_token)
+        .await
+        .map_err(GroovesError::InternalError)?
         .ok_or(GroovesError::Unauthorized)?;
 
     req.extensions_mut().insert(user);
     Ok(next.run(req).await)
+}
+
+pub async fn get_user(state: AppState, token: &str) -> anyhow::Result<Option<User>> {
+    let user: Option<User> = sqlx::query_as(r#"SELECT "user".* FROM session JOIN "user" ON session.user_id = "user".id WHERE session.token=$1"#)
+        .bind(token)
+        .fetch_optional(&state.db_pool)
+        .await?;
+
+    Ok(user)
 }

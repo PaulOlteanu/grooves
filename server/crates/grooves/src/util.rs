@@ -1,4 +1,5 @@
-use rand::{distr::Alphanumeric, Rng};
+use rand::Rng;
+use rand::distr::Alphanumeric;
 
 pub mod spotify;
 

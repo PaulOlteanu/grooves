@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use rspotify::sync::Mutex;
-use rspotify::{scopes, AuthCodeSpotify, Config, Credentials, OAuth, Token};
+use rspotify::{AuthCodeSpotify, Config, Credentials, OAuth, Token, scopes};
 
 pub fn client_with_token(mut token: Token) -> AuthCodeSpotify {
     let creds = Credentials::from_env().unwrap();

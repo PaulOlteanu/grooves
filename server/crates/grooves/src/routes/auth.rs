@@ -10,10 +10,10 @@ use serde::Deserialize;
 use serde_json::json;
 use tracing::{info, trace};
 
+use crate::AppState;
 use crate::error::{GroovesError, GroovesResult};
 use crate::util::generate_session_token;
 use crate::util::spotify::init_client;
-use crate::AppState;
 
 pub fn router() -> Router<AppState> {
     info!("Creating auth routes");

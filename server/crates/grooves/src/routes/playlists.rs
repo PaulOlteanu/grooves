@@ -4,12 +4,12 @@ use axum::response::IntoResponse;
 use axum::routing::get;
 use axum::{Extension, Json, Router};
 use axum_macros::debug_handler;
-use grooves_model::{Playlist, PlaylistElement, User};
+use grooves_model::{Album, Playlist, User};
 use serde::Deserialize;
 use tracing::info;
 
 use crate::error::{GroovesError, GroovesResult};
-use crate::{middleware, AppState};
+use crate::{AppState, middleware};
 
 pub fn router(state: AppState) -> Router<AppState> {
     info!("Creating playlist routes");
@@ -43,7 +43,7 @@ async fn get_playlists(
 #[derive(Deserialize, Clone, Debug)]
 struct CreatePlaylist {
     name: String,
-    elements: Vec<PlaylistElement>,
+    albums: Vec<Album>,
 }
 
 #[debug_handler]
@@ -57,7 +57,7 @@ async fn create_playlist(
     )
     .bind(payload.name)
     .bind(current_user.id)
-    .bind(sqlx::types::Json::from(payload.elements))
+    .bind(sqlx::types::Json::from(payload.albums))
     .fetch_one(&state.db_pool)
     .await?;
 
@@ -93,7 +93,7 @@ async fn update_playlist(
             RETURNING *"#,
     )
     .bind(payload.name)
-    .bind(sqlx::types::Json::from(payload.elements))
+    .bind(sqlx::types::Json::from(payload.albums))
     .bind(playlist_id)
     .bind(current_user.id)
     .fetch_optional(&state.db_pool)

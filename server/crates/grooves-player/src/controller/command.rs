@@ -6,16 +6,9 @@ use serde::{Deserialize, Serialize};
 pub enum Command {
     Play {
         playlist: Playlist,
-        element_index: Option<usize>,
+        album_index: Option<usize>,
         song_index: Option<usize>,
     },
-    Pause,
-    Resume,
-    NextSong,
-    PrevSong,
-    NextElement,
-    PrevElement,
-    AddToQueue,
-    RemoveFromQueue,
-    Exit,
+    NextAlbum,
+    PrevAlbum,
 }

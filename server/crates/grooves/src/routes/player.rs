@@ -1,125 +1,106 @@
-use std::collections::HashMap;
-use std::convert::Infallible;
-
 use anyhow::anyhow;
-use axum::extract::{Query, State};
-use axum::response::sse::{Event, KeepAlive};
-use axum::response::{IntoResponse, Sse};
+use axum::extract::ws::{Message, WebSocket};
+use axum::extract::{State, WebSocketUpgrade};
+use axum::response::IntoResponse;
 use axum::routing::{get, post};
 use axum::{Extension, Json, Router};
 use axum_macros::debug_handler;
+use futures_util::StreamExt;
 use grooves_model::{Playlist, User};
-use grooves_player::player::commands::Command as PlayerCommand;
+use grooves_player::connector::MakeSpotifyConnector;
+use grooves_player::controller::Command as PlayerCommand;
 use serde::{Deserialize, Serialize};
-use tokio_stream::Stream;
-use tracing::info;
+use tracing::{info, warn};
 
 use crate::error::{GroovesError, GroovesResult};
-use crate::{middleware, util, AppState};
+use crate::middleware::auth::get_user;
+use crate::{AppState, middleware};
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Command {
     Play {
         playlist_id: i32,
-        element_index: Option<usize>,
+        album_index: Option<usize>,
         song_index: Option<usize>,
     },
-    Pause,
-    Resume,
-    NextSong,
-    PrevSong,
-    NextElement,
-    PrevElement,
-    AddToQueue,
-    RemoveFromQueue,
-    Exit,
+    NextAlbum,
+    PrevAlbum,
 }
 
 pub fn router(state: AppState) -> Router<AppState> {
     info!("Creating player routes");
 
-    Router::new()
-        .route("/", get(sse_handler))
-        .route(
-            "/",
-            post(command_handler).route_layer(axum::middleware::from_fn_with_state(
-                state.clone(),
-                middleware::auth::auth,
-            )),
-        )
-        .route(
-            "/sse_token",
-            get(sse_token).route_layer(axum::middleware::from_fn_with_state(
-                state,
-                middleware::auth::auth,
-            )),
-        )
+    Router::new().route("/", get(ws_handler)).route(
+        "/command",
+        post(command_handler).route_layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            middleware::auth::auth,
+        )),
+    )
 }
 
-async fn sse_token(
-    State(state): State<AppState>,
-    Extension(current_user): Extension<User>,
-) -> GroovesResult<impl IntoResponse> {
-    let token = util::generate_session_token();
-    state
-        .sse_tokens
-        .lock()
-        .unwrap()
-        .insert(token.clone(), current_user);
-    Ok(token)
+async fn ws_handler(State(state): State<AppState>, ws: WebSocketUpgrade) -> impl IntoResponse {
+    ws.on_upgrade(move |websocket| async move {
+        handle_websocket(state, websocket).await;
+    })
 }
 
-async fn sse_handler(
-    State(state): State<AppState>,
-    Query(params): Query<HashMap<String, String>>,
-) -> GroovesResult<Sse<impl Stream<Item = Result<Event, Infallible>>>> {
-    let sse_token = params
-        .get("token")
-        .ok_or(GroovesError::InternalError(anyhow!("missing token")))?;
-
-    let user = state
-        .sse_tokens
-        .lock()
-        .unwrap()
-        .remove(sse_token)
-        .ok_or(GroovesError::InternalError(anyhow!("invalid token")))?;
-
-    let stream = async_stream::stream! {
-        loop {
-            let manager = &state.player_manager;
-            let connection = manager.await_player_connection(user.id).await;
-            let mut receiver = connection.receiver;
-
-            while receiver.changed().await.is_ok() {
-                let m = serde_json::to_string(&*receiver.borrow_and_update());
-
-                if let Ok(msg) = m {
-                    yield Ok(Event::default().data(msg));
-                } else {
-                    yield Ok(Event::default().data(""));
+async fn handle_websocket(state: AppState, mut websocket: WebSocket) {
+    // TODO: There should be a timeout on waiting for auth
+    // And a general idle timeout on the websocket connection
+    let mut user = loop {
+        let message = websocket.recv().await;
+        match message {
+            Some(Ok(Message::Text(token))) => {
+                let Ok(Some(user)) = get_user(state.clone(), &token).await else {
+                    return;
                 };
-            }
 
-            yield Ok(Event::default().data(""));
+                break user;
+            }
+            Some(Ok(Message::Ping(_) | Message::Pong(_))) => {}
+            _ => return,
         }
     };
 
-    Ok(Sse::new(stream).keep_alive(KeepAlive::default()))
+    let registry = &state.controller_registry;
+    let Some(spotify_token) = user.token.take() else {
+        return;
+    };
+    let make_connector = MakeSpotifyConnector::new(spotify_token);
+    let controller_handle = registry.get_or_create_controller(user.id, make_connector);
+
+    let mut playback_stream = controller_handle.playback_stream();
+
+    while let Some(playback_item) = playback_stream.next().await {
+        let message = match serde_json::to_string(&playback_item) {
+            Ok(m) => m,
+            Err(error) => {
+                warn!(%error, "failed to encode playback event");
+                String::new()
+            }
+        };
+
+        if let Err(error) = websocket.send(Message::Text(message.into())).await {
+            warn!(%error, "failed to send playback event on websocket");
+            return;
+        }
+    }
 }
 
 #[debug_handler]
 pub async fn command_handler(
     State(state): State<AppState>,
-    Extension(current_user): Extension<User>,
+    Extension(mut current_user): Extension<User>,
     Json(command): Json<Command>,
 ) -> GroovesResult<impl IntoResponse> {
-    let manager = &state.player_manager;
+    let registry = &state.controller_registry;
 
     let player_command = match command {
         Command::Play {
             playlist_id,
-            element_index,
+            album_index,
             song_index,
         } => {
             let playlist: Playlist =
@@ -132,24 +113,26 @@ pub async fn command_handler(
 
             PlayerCommand::Play {
                 playlist,
-                element_index,
+                album_index,
                 song_index,
             }
         }
-        Command::Pause => PlayerCommand::Pause,
-        Command::Resume => PlayerCommand::Resume,
-        Command::NextSong => PlayerCommand::NextSong,
-        Command::PrevSong => PlayerCommand::PrevSong,
-        Command::NextElement => PlayerCommand::NextElement,
-        Command::PrevElement => PlayerCommand::PrevElement,
-        Command::AddToQueue => PlayerCommand::AddToQueue,
-        Command::RemoveFromQueue => PlayerCommand::RemoveFromQueue,
-        Command::Exit => PlayerCommand::Exit,
+        Command::NextAlbum => PlayerCommand::NextAlbum,
+        Command::PrevAlbum => PlayerCommand::PrevAlbum,
     };
 
-    if manager.send_command(current_user, player_command).is_ok() {
-        Ok("sent command")
-    } else {
-        Err(GroovesError::InternalError(anyhow!("command failed")))
+    let Some(spotify_token) = current_user.token.take() else {
+        return Err(GroovesError::Unauthorized);
+    };
+    let make_connector = MakeSpotifyConnector::new(spotify_token);
+    let controller_handle = registry.get_or_create_controller(current_user.id, make_connector);
+
+    match controller_handle.send_command(player_command) {
+        Ok(_) => Ok("sent command"),
+        Err(error) => {
+            warn!(%error, "failed to send command to controller");
+
+            Err(GroovesError::InternalError(anyhow!("command failed")))
+        }
     }
 }

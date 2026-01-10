@@ -1,17 +1,16 @@
-use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::str::FromStr;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
-use grooves_player::manager::PlayerManager;
+use grooves_player::registry::ControllerRegistry;
 use sqlx::pool::PoolOptions;
 use sqlx::postgres::PgConnectOptions;
 use sqlx::{ConnectOptions, PgPool};
 use state::State;
 use tracing::info;
+use tracing_subscriber::EnvFilter;
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
-use tracing_subscriber::EnvFilter;
 
 mod error;
 mod middleware;
@@ -61,8 +60,7 @@ async fn main() {
 
     let state = Arc::new(State {
         db_pool: pool,
-        player_manager: PlayerManager::new(),
-        sse_tokens: Mutex::new(HashMap::new()),
+        controller_registry: ControllerRegistry::new(),
     });
 
     let router = routes::router(state.clone()).with_state(state);

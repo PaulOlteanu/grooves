@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use rspotify::sync::Mutex;
-use rspotify::{scopes, AuthCodeSpotify, Config, Credentials, OAuth, Token};
+use rspotify::{AuthCodeSpotify, Config, Credentials, OAuth, Token, scopes};
 
 /// This will return a spotify client without any token
 pub fn init_client() -> AuthCodeSpotify {
