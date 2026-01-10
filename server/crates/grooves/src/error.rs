@@ -2,6 +2,7 @@ use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use tracing::debug;
 
+#[allow(dead_code)]
 #[derive(Debug)]
 pub enum GroovesError {
     NotFound,

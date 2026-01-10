@@ -2,7 +2,6 @@ use anyhow::anyhow;
 use chrono::Duration;
 use grooves_model::{Playlist, PlaylistElement, Song};
 use rand::seq::SliceRandom;
-use rand::thread_rng;
 use rspotify::model::{FullTrack, PlayableItem, RepeatState};
 use rspotify::prelude::OAuthClient;
 use rspotify::{AuthCodeSpotify, ClientResult};
@@ -295,10 +294,10 @@ fn generate_order(len: usize, start_index: Option<usize>) -> Vec<usize> {
 
     if let Some(start_index) = start_index {
         nums.remove(start_index);
-        nums.shuffle(&mut thread_rng());
+        nums.shuffle(&mut rand::rng());
         nums.insert(0, start_index);
     } else {
-        nums.shuffle(&mut thread_rng());
+        nums.shuffle(&mut rand::rng());
     }
 
     nums
