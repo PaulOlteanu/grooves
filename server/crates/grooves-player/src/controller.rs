@@ -89,7 +89,10 @@ impl ControllerState {
 pub struct Controller {
     user_id: i32,
     connector: Box<dyn Connector>,
+
+    // This is used to remove ourselves from the shared list of controllers when we close
     controllers: Arc<Mutex<HashMap<i32, ControllerHandle>>>,
+
     state_sender: watch::Sender<Option<PlaybackInfo>>,
     command_receiver: mpsc::UnboundedReceiver<Command>,
     playback_state: Option<ControllerState>,
@@ -102,6 +105,9 @@ impl Drop for Controller {
     }
 }
 
+/// A controller is responsible for watching playback on an aribitrary platform
+/// via a provided connector, and changing the playback when necessary (e.g. when
+/// an album finishes, the controller should play the next album).
 impl Controller {
     pub fn new(
         user_id: i32,

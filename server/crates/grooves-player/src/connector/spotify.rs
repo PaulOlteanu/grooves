@@ -1,3 +1,4 @@
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use anyhow::{Context, bail};
@@ -9,7 +10,7 @@ use rspotify::{AuthCodeSpotify, Token};
 use tokio::sync::broadcast;
 use tokio_stream::wrappers::BroadcastStream;
 use tokio_util::task::AbortOnDropHandle;
-use tracing::info;
+use tracing::{info, trace};
 
 use crate::connector::{Connector, ConnectorEvent, ConnectorStream, MakeConnector};
 use crate::util;
@@ -36,18 +37,21 @@ impl MakeConnector for MakeSpotifyConnector {
 
 pub struct SpotifyConnector {
     spotify_client: AuthCodeSpotify,
-    event_sender: broadcast::Sender<ConnectorEvent>,
+    event_receiver: broadcast::Receiver<ConnectorEvent>,
+    current_album: Arc<Mutex<Option<Album>>>,
     _monitor: AbortOnDropHandle<()>,
 }
 
 impl SpotifyConnector {
     pub fn new(spotify_client: AuthCodeSpotify) -> Self {
-        let (event_sender, _) = broadcast::channel(64);
+        let (event_sender, event_receiver) = broadcast::channel(64);
+
+        let current_album = Arc::new(Mutex::new(None));
 
         let monitor = SpotifyMonitor {
             spotify_client: spotify_client.clone(),
-            event_sender: event_sender.clone(),
-            current_album: None,
+            event_sender,
+            current_album: Arc::clone(&current_album),
             current_track_id: None,
         };
         let monitor = tokio::spawn(monitor.run());
@@ -55,16 +59,50 @@ impl SpotifyConnector {
 
         Self {
             spotify_client,
-            event_sender,
+            event_receiver,
+            current_album,
             _monitor: monitor,
         }
     }
 }
 
+#[async_trait::async_trait]
+impl Connector for SpotifyConnector {
+    async fn subscribe(&self) -> ConnectorStream {
+        let receiver = self.event_receiver.resubscribe();
+
+        Box::new(BroadcastStream::new(receiver).map_err(anyhow::Error::from))
+    }
+
+    async fn play_album(&self, album: &Album) -> anyhow::Result<()> {
+        self.spotify_client
+            .repeat(RepeatState::Off, None)
+            .await
+            .context("failed to disable repeat")?;
+        self.spotify_client
+            .shuffle(false, None)
+            .await
+            .context("failed to disable shuffle")?;
+
+        let song_ids = album.songs.iter().map(|s| s.spotify_id.clone().into());
+
+        self.spotify_client
+            .start_uris_playback(song_ids, None, None, None)
+            .await
+            .context("failed to begin playback")?;
+
+        *self.current_album.lock().unwrap() = Some(album.clone());
+
+        Ok(())
+    }
+}
+
+/// A task that is responsible for polling Spotify's API to watch for the state of playback
+/// and sending notifications when it changes.
 struct SpotifyMonitor {
     spotify_client: AuthCodeSpotify,
     event_sender: broadcast::Sender<ConnectorEvent>,
-    current_album: Option<Album>,
+    current_album: Arc<Mutex<Option<Album>>>,
     current_track_id: Option<TrackId<'static>>,
 }
 
@@ -99,10 +137,12 @@ impl SpotifyMonitor {
             return Ok(());
         };
 
-        let Some(current_album) = self.current_album.as_ref() else {
+        // TODO: Probably some way around this clone
+        let Some(current_album) = self.current_album.lock().unwrap().clone() else {
             return Ok(());
         };
 
+        // TODO: This should probably actually send a notification
         let Some(PlayableItem::Track(FullTrack {
             id: Some(track_id), ..
         })) = playback.item
@@ -110,54 +150,32 @@ impl SpotifyMonitor {
             bail!("couldn't get current playback id");
         };
 
-        // If the playback stopped at the first song of the element with 0 progress then we need to play the next element
+        // If the playing song changed, send an event
+        if self
+            .current_track_id
+            .as_ref()
+            .is_none_or(|id| *id != track_id)
+        {
+            trace!("song changed");
+
+            self.current_track_id = Some(track_id.clone());
+            let _ = self.event_sender.send(ConnectorEvent::SongChange {
+                track_id: track_id.clone(),
+            });
+        }
+
+        // If the playback stopped at the first song of the album with 0 progress,
+        // then we consider the album finished
         if !playback.is_playing
             && let Some(prog) = playback.progress
             && prog.is_zero()
             && current_album.songs[0].spotify_id == track_id
         {
+            trace!("album finished");
+
             let _ = self.event_sender.send(ConnectorEvent::AlbumEnd);
         }
 
-        // If the playing song changed, send an event
-        if self
-            .current_track_id
-            .as_ref()
-            .is_none_or(|id| *id == track_id)
-        {
-            self.current_track_id = Some(track_id.clone());
-            let _ = self
-                .event_sender
-                .send(ConnectorEvent::SongChange { track_id });
-        }
-
         Ok(())
-    }
-}
-
-#[async_trait::async_trait]
-impl Connector for SpotifyConnector {
-    async fn subscribe(&self) -> ConnectorStream {
-        let receiver = self.event_sender.subscribe();
-
-        Box::new(BroadcastStream::new(receiver).map_err(anyhow::Error::from))
-    }
-
-    async fn play_album(&self, album: &Album) -> anyhow::Result<()> {
-        self.spotify_client
-            .repeat(RepeatState::Off, None)
-            .await
-            .context("failed to disable repeat")?;
-        self.spotify_client
-            .shuffle(false, None)
-            .await
-            .context("failed to disable shuffle")?;
-
-        let song_ids = album.songs.iter().map(|s| s.spotify_id.clone().into());
-
-        self.spotify_client
-            .start_uris_playback(song_ids, None, None, None)
-            .await
-            .context("failed to begin playback")
     }
 }

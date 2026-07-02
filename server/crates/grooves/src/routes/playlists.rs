@@ -53,7 +53,7 @@ async fn create_playlist(
     Json(payload): Json<CreatePlaylist>,
 ) -> GroovesResult<impl IntoResponse> {
     let playlist: Playlist = sqlx::query_as(
-        "INSERT INTO playlist (name, owner_id, elements) VALUES ($1, $2, $3) RETURNING *",
+        "INSERT INTO playlist (name, owner_id, albums) VALUES ($1, $2, $3) RETURNING *",
     )
     .bind(payload.name)
     .bind(current_user.id)
@@ -88,7 +88,7 @@ async fn update_playlist(
 ) -> GroovesResult<impl IntoResponse> {
     let playlist: Playlist = sqlx::query_as(
         r#"UPDATE playlist
-            SET name = $1, elements = $2
+            SET name = $1, albums = $2
             WHERE id = $3 AND owner_id = $4
             RETURNING *"#,
     )

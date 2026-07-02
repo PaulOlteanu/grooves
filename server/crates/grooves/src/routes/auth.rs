@@ -51,7 +51,7 @@ async fn login(
     let token = {
         let token = client.get_token();
         let token = token.lock().await.unwrap();
-        token.as_ref().map(|t| t.clone())
+        token.clone()
     };
 
     let user: User = if let Some(user) = existing_user {
@@ -70,7 +70,7 @@ async fn login(
 
     let session_token = generate_session_token();
 
-    tracing::info!(session_token, user_id = user.id, "Created session");
+    tracing::info!(user_id = user.id, "created session");
 
     let session: Session =
         sqlx::query_as(r#"INSERT INTO session (user_id, token) VALUES ($1, $2) RETURNING *"#)

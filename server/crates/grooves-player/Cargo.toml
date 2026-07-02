@@ -10,6 +10,7 @@ chrono.workspace = true
 futures-util.workspace = true
 grooves-model.workspace = true
 itertools.workspace = true
+pin-project.workspace = true
 rand.workspace = true
 rspotify.workspace = true
 serde.workspace = true

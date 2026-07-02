@@ -59,34 +59,62 @@ async fn handle_websocket(state: AppState, mut websocket: WebSocket) {
 
                 break user;
             }
+
+            // These are handled by the library
             Some(Ok(Message::Ping(_) | Message::Pong(_))) => {}
+
             _ => return,
         }
     };
 
-    let registry = &state.controller_registry;
     let Some(spotify_token) = user.token.take() else {
         return;
     };
+
     let make_connector = MakeSpotifyConnector::new(spotify_token);
-    let controller_handle = registry.get_or_create_controller(user.id, make_connector);
+    let controller_handle = state
+        .controller_registry
+        .get_or_create_controller(user.id, make_connector);
 
     let mut playback_stream = controller_handle.playback_stream();
 
-    while let Some(playback_item) = playback_stream.next().await {
+    loop {
+        let playback_item = tokio::select! {
+            playback_item = playback_stream.next() => {
+                playback_item
+            }
+
+            // The client never actually sends anything, we just need to poll it to
+            // respond to possible websocket ping/pongs, and so that if it closes
+            // we can react.
+            message = websocket.recv() => {
+                let Some(Ok(_)) = message else {
+                    break;
+                };
+
+                continue;
+            }
+        };
+
+        let Some(playback_item) = playback_item else {
+            break;
+        };
+
         let message = match serde_json::to_string(&playback_item) {
             Ok(m) => m,
             Err(error) => {
                 warn!(%error, "failed to encode playback event");
-                String::new()
+                break;
             }
         };
 
         if let Err(error) = websocket.send(Message::Text(message.into())).await {
             warn!(%error, "failed to send playback event on websocket");
-            return;
+            break;
         }
     }
+
+    info!("websocket closing");
 }
 
 #[debug_handler]

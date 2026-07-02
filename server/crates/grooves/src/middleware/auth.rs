@@ -38,6 +38,7 @@ pub async fn auth(
     Ok(next.run(req).await)
 }
 
+// TODO: This should also take a user ID
 pub async fn get_user(state: AppState, token: &str) -> anyhow::Result<Option<User>> {
     let user: Option<User> = sqlx::query_as(r#"SELECT "user".* FROM session JOIN "user" ON session.user_id = "user".id WHERE session.token=$1"#)
         .bind(token)

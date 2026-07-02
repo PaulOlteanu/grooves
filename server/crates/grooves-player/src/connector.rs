@@ -18,8 +18,19 @@ pub enum ConnectorEvent {
 pub type ConnectorStream =
     Box<dyn Stream<Item = anyhow::Result<ConnectorEvent>> + Unpin + Send + 'static>;
 
+/// A connector is a generic interface over playback on an arbitrary platform.
+///
+/// It is generally intended to map 1-to-1 to something interested in the state of playback.
+/// It should not be opinionated about the state of playback, it should strictly provide
+/// events to subscribers so that _they_ can decide what to do.
+///
+/// In concrete terms, it should be used by a `Controller` to watch and change playback.
 #[async_trait::async_trait]
 pub trait Connector: Send {
+    /// A stream of playback events.
+    ///
+    /// Once this returns an error, the entire `Connector` should be considered
+    /// unusable, and recreated.
     async fn subscribe(&self) -> ConnectorStream;
 
     async fn play_album(&self, album: &Album) -> anyhow::Result<()>;

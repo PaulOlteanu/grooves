@@ -34,10 +34,10 @@ impl Drop for FutureControllerHandle {
 
         // After dropping our receiver, if there's no other receivers then remove the sender
         let mut awaiting = self.awaiting.lock().unwrap();
-        if let Some(sender) = awaiting.get(&self.user_id) {
-            if sender.receiver_count() == 0 {
-                awaiting.remove(&self.user_id);
-            }
+        if let Some(sender) = awaiting.get(&self.user_id)
+            && sender.receiver_count() == 0
+        {
+            awaiting.remove(&self.user_id);
         }
     }
 }
