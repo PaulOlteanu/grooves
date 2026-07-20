@@ -108,6 +108,7 @@ impl ControllerRegistry {
         controller_handle
     }
 
+    // TODO: Do we need this
     // pub fn send_command(&self, user: User, command: Command) -> anyhow::Result<()> {
     //     if let Some(connection) = self.get_controller_connection(user.id) {
     //         Ok(connection.sender.send(command)?)

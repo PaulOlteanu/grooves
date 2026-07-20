@@ -49,29 +49,8 @@ async fn search(
 
     let token = current_user.token.ok_or(GroovesError::Unauthorized)?;
 
+    // TODO: Get this from the app state
     let client = spotify::client_with_token(token.clone());
-
-    debug!(query, "searching spotify for songs");
-    let SearchResult::Tracks(songs) = client
-        .search(query, SearchType::Track, None, None, None, None)
-        .await?
-    else {
-        return Err(GroovesError::InternalError(anyhow!(
-            "Spotify search failed"
-        )));
-    };
-
-    let songs: Vec<SearchResponse> = songs
-        .items
-        .iter()
-        .map(|song| SearchResponse {
-            name: song.name.clone(),
-            spotify_id: song.id.as_ref().unwrap().id().to_string(),
-            image_url: get_min_image_url(&song.album.images)
-                .unwrap_or("")
-                .to_string(),
-        })
-        .collect();
 
     debug!(query, "searching spotify for albums");
     let SearchResult::Albums(albums) = client
@@ -79,7 +58,7 @@ async fn search(
         .await?
     else {
         return Err(GroovesError::InternalError(anyhow!(
-            "Spotify search failed"
+            "spotify search failed"
         )));
     };
 
@@ -102,7 +81,7 @@ async fn search(
             .await?;
     }
 
-    Ok(Json(json!({"songs": songs, "albums": albums})))
+    Ok(Json(json!({"albums": albums})))
 }
 
 #[debug_handler]
@@ -113,6 +92,7 @@ async fn album_to_element(
 ) -> GroovesResult<impl IntoResponse> {
     let token = current_user.token.ok_or(GroovesError::Unauthorized)?;
 
+    // TODO: Get this from the app state
     let client = spotify::client_with_token(token.clone());
 
     debug!(album_id, "getting album from spotify");
@@ -120,6 +100,7 @@ async fn album_to_element(
     let image_url = get_max_image_url(&album.images).unwrap_or("");
     let artists = album.artists.iter().map(|a| &a.name).join(", ");
 
+    // TODO: We should get the artists per-track, not just clone them from the album
     let songs: Vec<Song> = album
         .tracks
         .items

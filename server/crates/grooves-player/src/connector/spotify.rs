@@ -35,6 +35,9 @@ impl MakeConnector for MakeSpotifyConnector {
     }
 }
 
+// TODO: This will need to wrap our own client that ensures we have a single `AuthCodeSpotify`
+//       per user for the _entire_ application, so that we can have one single source of token refreshing.
+//       That means the `MakeSpotifyConnector` will just take that client instead of a token.
 pub struct SpotifyConnector {
     spotify_client: AuthCodeSpotify,
     event_receiver: broadcast::Receiver<ConnectorEvent>,
