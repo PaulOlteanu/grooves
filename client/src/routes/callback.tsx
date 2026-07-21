@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../contexts/auth";
 
@@ -15,7 +15,12 @@ export default function LoginCallback() {
 
   const failLogin = () => setLoginState(LoginState.Failed);
 
+  const hasRun = useRef(false);
+
   useEffect(() => {
+    if (hasRun.current) return;
+    hasRun.current = true;
+
     const url = new URL(window.location.href);
     const params = new URLSearchParams(url.search);
     const code = params.get("code");

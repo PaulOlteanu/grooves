@@ -8,12 +8,8 @@ import {
 } from "@phosphor-icons/react";
 import { useAuth } from "../contexts/auth";
 import usePlaylist from "../hooks/usePlaylist";
-import type {
-  PlaylistElement,
-  Song as SongT,
-  Playlist as PlaylistT,
-} from "../types";
-import { removeElement, removeSong, updateElement } from "../util/playlists";
+import type { Album, Song as SongT, Playlist as PlaylistT } from "../types";
+import { removeAlbum, removeSong, updateAlbum } from "../util/playlists";
 import { useEffect, useState } from "react";
 
 function Song({
@@ -39,25 +35,25 @@ function Song({
   );
 }
 
-function Element({
-  element,
+function AlbumItem({
+  album,
   collapsed,
   toggleCollapse,
   onDelete,
   onUpdate,
   onPlay,
 }: {
-  element: PlaylistElement;
+  album: Album;
   onDelete: () => void;
   collapsed: boolean;
   toggleCollapse: () => void;
-  onUpdate: (updatedElement: PlaylistElement) => void;
+  onUpdate: (updatedAlbum: Album) => void;
   onPlay: () => void;
 }) {
-  const songs = element.songs.map((s, i) => {
+  const songs = album.songs.map((s, i) => {
     const onDelete = () => {
-      const updatedElement = removeSong(element, i);
-      onUpdate(updatedElement);
+      const updatedAlbum = removeSong(album, i);
+      onUpdate(updatedAlbum);
     };
 
     return <Song song={s} key={s.name} onDelete={onDelete} />;
@@ -73,15 +69,15 @@ function Element({
           className="h-20 w-20"
           height={20}
           width={20}
-          src={element.image_url || ""}
+          src={album.image_url || ""}
           alt=""
         />
 
         <div className="flex-grow px-2">
           <h2 className="text-2xl line-clamp-1 whitespace-pre-line">
-            {element.name}
+            {album.name}
           </h2>
-          <p className="line-clamp-1 whitespace-pre-line">{element.artists}</p>
+          <p className="line-clamp-1 whitespace-pre-line">{album.artists}</p>
         </div>
 
         <div className="flex-shrink-0 space-x-1">
@@ -114,8 +110,8 @@ export default function Playlist({ playlist }: { playlist: PlaylistT }) {
   const { updatePlaylistMutation } = usePlaylist(playlist.id);
   const { apiClient } = useAuth();
   const [collapsed, setCollapsed] = useState<Collapsed>(() => {
-    return playlist.elements.reduce(
-      (acc, element) => ({ ...acc, [element.name]: false }),
+    return playlist.albums.reduce(
+      (acc, album) => ({ ...acc, [album.name]: false }),
       {},
     );
   });
@@ -123,8 +119,8 @@ export default function Playlist({ playlist }: { playlist: PlaylistT }) {
   // TODO: Probably don't need useeffect
   useEffect(() => {
     setCollapsed({
-      ...playlist.elements.reduce(
-        (acc, element) => ({ ...acc, [element.name]: false }),
+      ...playlist.albums.reduce(
+        (acc, album) => ({ ...acc, [album.name]: false }),
         {},
       ),
       ...collapsed,
@@ -135,38 +131,38 @@ export default function Playlist({ playlist }: { playlist: PlaylistT }) {
     return null;
   }
 
-  const elements = playlist.elements.map((e, i) => {
+  const albums = playlist.albums.map((a, i) => {
     const onDelete = () => {
-      const updatedPlaylist = removeElement(playlist, i);
+      const updatedPlaylist = removeAlbum(playlist, i);
       updatePlaylistMutation.mutate(updatedPlaylist);
     };
 
-    const onUpdate = (updatedElement: PlaylistElement) => {
-      const updatedPlaylist = updateElement(playlist, i, updatedElement);
+    const onUpdate = (updatedAlbum: Album) => {
+      const updatedPlaylist = updateAlbum(playlist, i, updatedAlbum);
       updatePlaylistMutation.mutate(updatedPlaylist);
     };
 
     const onPlay = () => {
-      const playElement = {
+      const playAlbum = {
         type: "play" as const,
         playlist_id: playlist.id,
         album_index: i,
       };
 
-      void apiClient.sendPlayerCommand(playElement);
+      void apiClient.sendPlayerCommand(playAlbum);
     };
 
     const toggleCollapse = () => {
-      const next = { ...collapsed, [e.name]: !collapsed[e.name] };
+      const next = { ...collapsed, [a.name]: !collapsed[a.name] };
 
       setCollapsed(next);
     };
 
     return (
-      <Element
-        element={e}
-        key={e.name}
-        collapsed={collapsed[e.name]}
+      <AlbumItem
+        album={a}
+        key={a.name}
+        collapsed={collapsed[a.name]}
         toggleCollapse={toggleCollapse}
         onDelete={onDelete}
         onUpdate={onUpdate}
@@ -182,8 +178,8 @@ export default function Playlist({ playlist }: { playlist: PlaylistT }) {
 
   const collapseAll = () => {
     setCollapsed(
-      playlist.elements.reduce(
-        (acc, element) => ({ ...acc, [element.name]: true }),
+      playlist.albums.reduce(
+        (acc, album) => ({ ...acc, [album.name]: true }),
         {},
       ),
     );
@@ -191,8 +187,8 @@ export default function Playlist({ playlist }: { playlist: PlaylistT }) {
 
   const expandAll = () => {
     setCollapsed(
-      playlist.elements.reduce(
-        (acc, element) => ({ ...acc, [element.name]: false }),
+      playlist.albums.reduce(
+        (acc, album) => ({ ...acc, [album.name]: false }),
         {},
       ),
     );
@@ -235,9 +231,7 @@ export default function Playlist({ playlist }: { playlist: PlaylistT }) {
 
       <hr className="mx-4" />
 
-      <div className="w-full p-4 divide-y">
-        {elements}
-      </div>
+      <div className="w-full p-4 divide-y">{albums}</div>
     </div>
   );
 }

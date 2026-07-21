@@ -23,7 +23,7 @@ pub fn router(state: AppState) -> Router<AppState> {
 
     Router::new()
         .route("/search", get(search))
-        .route("/album_to_element/:album_id", get(album_to_element))
+        .route("/album/{album_id}", get(get_album))
         .route_layer(axum::middleware::from_fn_with_state(
             state,
             middleware::auth::auth,
@@ -85,7 +85,7 @@ async fn search(
 }
 
 #[debug_handler]
-async fn album_to_element(
+async fn get_album(
     State(state): State<AppState>,
     Extension(current_user): Extension<User>,
     Path(album_id): Path<String>,

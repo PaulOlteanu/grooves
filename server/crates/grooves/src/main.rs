@@ -34,10 +34,11 @@ async fn main() {
     };
 
     let filter = EnvFilter::new(filter);
+    let subscriber = tracing_subscriber::fmt::layer();
 
     tracing_subscriber::registry()
         .with(filter)
-        .with(tracing_subscriber::fmt::layer())
+        .with(subscriber)
         .init();
 
     let _ = std::env::var("FRONTEND_URL").expect("FRONTEND_URL must be set");

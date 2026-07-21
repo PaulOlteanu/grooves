@@ -1,5 +1,5 @@
 import axios, { AxiosInstance } from "axios";
-import { ApiToken, Playlist, PlaylistElement, Song } from "./types";
+import { Album, ApiToken, Playlist, Song } from "./types";
 
 export type ApiError = {
   message: string;
@@ -60,7 +60,7 @@ export default class ApiClient {
   async createPlaylist(name: string) {
     const { data } = await this.axiosClient.post<Playlist>("/playlists", {
       name,
-      elements: [],
+      albums: [],
     });
 
     return data;
@@ -94,9 +94,9 @@ export default class ApiClient {
     return data;
   }
 
-  async albumToElement(albumId: string) {
-    const { data } = await this.axiosClient.get<PlaylistElement>(
-      `/spotify/album_to_element/${albumId}`,
+  async getAlbum(albumId: string) {
+    const { data } = await this.axiosClient.get<Album>(
+      `/spotify/album/${albumId}`,
     );
 
     return data;

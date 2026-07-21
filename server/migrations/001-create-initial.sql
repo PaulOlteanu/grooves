@@ -8,7 +8,7 @@ CREATE TABLE IF NOT EXISTS playlist(
     id SERIAL PRIMARY KEY NOT NULL,
     name TEXT NOT NULL,
     owner_id INT NOT NULL REFERENCES "user"(id),
-    albums JSONB NOT NULL DEFAULT '[]'
+    elements JSONB NOT NULL DEFAULT '[]'
 );
 
 CREATE TABLE IF NOT EXISTS "session"(

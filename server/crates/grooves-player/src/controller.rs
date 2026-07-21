@@ -10,7 +10,8 @@ use rand::seq::SliceRandom;
 use serde::{Deserialize, Serialize};
 use tokio::sync::{mpsc, watch};
 use tokio::time::Sleep;
-use tracing::{info, warn};
+use tracing::{debug, info, warn};
+use uuid::Uuid;
 
 use crate::connector::{Connector, ConnectorEvent};
 
@@ -41,36 +42,36 @@ struct ControllerState {
 
     /// An index into order
     /// if order = [2, 0, 1] and current = 1, we're currently playing the 0th album in the playlist
-    current_album: usize,
+    current_album_index: usize,
 
     /// The index of the current song in the album
-    current_song: usize,
+    current_song_index: usize,
 }
 
 impl ControllerState {
     fn get_current_album(&self) -> &Album {
-        let index = self.order[self.current_album];
+        let index = self.order[self.current_album_index];
         &self.playlist.albums[index]
     }
 
     fn get_current_song(&self) -> &Song {
-        let index = self.order[self.current_album];
+        let index = self.order[self.current_album_index];
         let album = &self.playlist.albums[index];
-        &album.songs[self.current_song]
+        &album.songs[self.current_song_index]
     }
 
     fn increment_current(&mut self) {
-        self.current_album = (self.current_album + 1) % self.order.len();
-        self.current_song = 0;
+        self.current_album_index = (self.current_album_index + 1) % self.order.len();
+        self.current_song_index = 0;
     }
 
     fn decrement_current(&mut self) {
-        if self.current_album == 0 {
-            self.current_album = self.order.len() - 1;
+        if self.current_album_index == 0 {
+            self.current_album_index = self.order.len() - 1;
         } else {
-            self.current_album -= 1;
+            self.current_album_index -= 1;
         }
-        self.current_song = 0;
+        self.current_song_index = 0;
     }
 
     fn get_playback_info(&self) -> PlaybackInfo {
@@ -87,6 +88,7 @@ impl ControllerState {
 }
 
 pub struct Controller {
+    controller_id: Uuid,
     user_id: i32,
     connector: Box<dyn Connector>,
 
@@ -117,6 +119,7 @@ impl Controller {
         receiver: mpsc::UnboundedReceiver<Command>,
     ) -> Self {
         Self {
+            controller_id: Uuid::new_v4(),
             user_id,
             connector,
             controllers,
@@ -127,6 +130,18 @@ impl Controller {
         }
     }
 
+    pub fn id(&self) -> Uuid {
+        self.controller_id
+    }
+
+    #[tracing::instrument(
+        name = "Controller::run",
+        skip(self),
+        fields(
+            controller_id = %self.controller_id,
+            user_id = %self.user_id,
+        )
+    )]
     pub async fn run(mut self) {
         let mut event_stream = self.connector.subscribe().await;
 
@@ -169,26 +184,39 @@ impl Controller {
     }
 
     async fn handle_command(&mut self, command: Command) -> anyhow::Result<()> {
+        info!(%command, "controller received command");
+
         match command {
             Command::Play {
                 playlist,
                 album_index,
                 ..
             } => {
+                if playlist.albums.is_empty() {
+                    anyhow::bail!("cannot play an empty playlist");
+                }
+
                 let new_state = ControllerState {
                     device_id: None,
                     order: generate_order(playlist.albums.len(), album_index),
                     playlist,
-                    current_album: 0,
-                    current_song: 0,
+                    current_album_index: 0,
+                    current_song_index: 0,
                 };
 
-                self.playback_state = Some(new_state);
-                let playback_state = self.playback_state.as_ref().unwrap();
+                let current_song = self
+                    .playback_state
+                    .as_ref()
+                    .map(|s| s.get_current_song().spotify_id.clone_static());
+
+                let playback_state = self.playback_state.insert(new_state);
                 let album = playback_state.get_current_album();
 
                 self.connector.play_album(album).await?;
-                self.start_timeout();
+
+                if current_song.is_none_or(|s| s != album.songs[0].spotify_id) {
+                    self.start_timeout();
+                }
             }
 
             Command::NextAlbum => {
@@ -222,6 +250,8 @@ impl Controller {
     }
 
     async fn handle_event(&mut self, event: ConnectorEvent) -> anyhow::Result<()> {
+        debug!(?event, "controller received connector event");
+
         match event {
             ConnectorEvent::SongChange { track_id } => {
                 let Some(playback_state) = self.playback_state.as_mut() else {
@@ -234,13 +264,16 @@ impl Controller {
                     .iter()
                     .position(|s| s.spotify_id == track_id);
 
-                if let Some(idx) = index_in_album
-                    && idx != playback_state.current_song
-                {
-                    playback_state.current_song = idx;
+                if let Some(idx) = index_in_album {
+                    if idx != playback_state.current_song_index {
+                        playback_state.current_song_index = idx;
+                    }
 
                     self.send_state();
                     self.cancel_timeout();
+                } else {
+                    info!("song changed to one not in album");
+                    self.start_timeout();
                 }
             }
 
@@ -256,6 +289,12 @@ impl Controller {
                 self.connector.play_album(album).await?;
                 self.start_timeout();
             }
+
+            ConnectorEvent::ConnectionFailed => {
+                self.playback_state = None;
+                let _ = self.state_sender.send(None);
+                anyhow::bail!("connector reported repeated failures");
+            }
         }
 
         Ok(())
@@ -266,11 +305,14 @@ impl Controller {
             return;
         }
 
+        debug!("beginning playback timeout");
         self.playback_timeout = Some(Box::pin(tokio::time::sleep(PLAYBACK_TIMEOUT_DURATION)));
     }
 
     fn cancel_timeout(&mut self) {
-        self.playback_timeout = None;
+        if self.playback_timeout.take().is_some() {
+            debug!("cancelled playback timeout");
+        }
     }
 
     fn send_state(&self) {

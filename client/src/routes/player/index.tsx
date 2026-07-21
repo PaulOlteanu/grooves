@@ -51,10 +51,6 @@ function isPlaybackInfo(val: unknown): val is PlaybackInfo {
 export default function Player() {
   const { apiClient, token } = useAuth();
 
-  if (!apiClient || !token) {
-    return null;
-  }
-
   const [playerState, setPlaybackInfo] = useState<PlaybackInfo | null>(null);
 
   const setPlayerState = (data_str: string) => {
@@ -70,13 +66,56 @@ export default function Player() {
   };
 
   useEffect(() => {
-    const socket = new WebSocket(`${import.meta.env.VITE_WS_URL}/player`);
+    if (!token) {
+      return;
+    }
 
-    socket.onopen = () => socket.send(token);
-    socket.onmessage = (e) => setPlayerState(e.data as string);
+    const MIN_RECONNECT_DELAY_MS = 1000;
+    const MAX_RECONNECT_DELAY_MS = 30000;
 
-    return () => socket.close();
+    let socket: WebSocket | null = null;
+    let reconnectTimeout: ReturnType<typeof setTimeout> | undefined;
+    let attempt = 0;
+    let stopped = false;
+
+    const connect = () => {
+      socket = new WebSocket(`${import.meta.env.VITE_WS_URL}/player`);
+
+      socket.onopen = () => {
+        attempt = 0;
+        socket?.send(token);
+      };
+
+      socket.onmessage = (e) => setPlayerState(e.data as string);
+
+      socket.onclose = () => {
+        if (stopped) {
+          return;
+        }
+
+        setPlaybackInfo(null);
+
+        const delay = Math.min(
+          MIN_RECONNECT_DELAY_MS * 2 ** attempt,
+          MAX_RECONNECT_DELAY_MS,
+        );
+        attempt += 1;
+        reconnectTimeout = setTimeout(connect, delay);
+      };
+    };
+
+    connect();
+
+    return () => {
+      stopped = true;
+      clearTimeout(reconnectTimeout);
+      socket?.close();
+    };
   }, [token]);
+
+  if (!apiClient || !token) {
+    return null;
+  }
 
   if (playerState) {
     return (

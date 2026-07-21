@@ -1,8 +1,10 @@
+use derive_more::Display;
 use rspotify::model::TrackId;
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, FromRow)]
+#[derive(Clone, Debug, Display, PartialEq, Eq, Serialize, Deserialize, FromRow)]
+#[display("Playlist {{ id: {}, name: {} }}", id, name)]
 pub struct Playlist {
     pub id: i32,
     pub name: String,

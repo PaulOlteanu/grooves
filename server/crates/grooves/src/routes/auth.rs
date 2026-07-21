@@ -1,4 +1,4 @@
-use anyhow::anyhow;
+use anyhow::{Context, anyhow};
 use axum::extract::State;
 use axum::response::IntoResponse;
 use axum::routing::post;
@@ -33,10 +33,23 @@ async fn login(
     client.oauth.redirect_uri = format!("{}/callback", std::env::var("FRONTEND_URL").unwrap());
 
     trace!("requesting token");
-    client.request_token(&payload.code).await?;
+    if let Err(err) = client.request_token(&payload.code).await {
+        match err {
+            rspotify::ClientError::Http(http_err) => match *http_err {
+                rspotify::http::HttpError::StatusCode(response) => {
+                    let status = response.status();
+                    let body = response.text().await.unwrap_or_default();
+                    tracing::error!(%status, %body, "spotify rejected token request");
+                }
+                other => tracing::error!(error = ?other, "spotify token request failed"),
+            },
+            other => tracing::error!(error = ?other, "spotify token request failed"),
+        }
+        return Err(GroovesError::InternalError(anyhow!("failed to request token")));
+    }
 
     trace!("getting current user");
-    let user = client.current_user().await?;
+    let user = client.current_user().await.context("failed to get user")?;
 
     // TODO: This should be a different error
     if !matches!(user.product, Some(SubscriptionLevel::Premium)) {
@@ -68,9 +81,11 @@ async fn login(
             .await?
     };
 
+    tracing::Span::current().record("user_id", user.id);
+
     let session_token = generate_session_token();
 
-    tracing::info!(user_id = user.id, "created session");
+    tracing::info!("created session");
 
     let session: Session =
         sqlx::query_as(r#"INSERT INTO session (user_id, token) VALUES ($1, $2) RETURNING *"#)

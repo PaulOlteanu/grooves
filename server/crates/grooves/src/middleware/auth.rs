@@ -34,6 +34,8 @@ pub async fn auth(
         .map_err(GroovesError::InternalError)?
         .ok_or(GroovesError::Unauthorized)?;
 
+    tracing::Span::current().record("user_id", user.id);
+
     req.extensions_mut().insert(user);
     Ok(next.run(req).await)
 }

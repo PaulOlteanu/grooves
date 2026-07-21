@@ -94,7 +94,7 @@ impl ControllerRegistry {
             return controller_handle;
         }
 
-        let connector = Box::new(make_connector.make_connector());
+        let connector = Box::new(make_connector.make_connector(user_id));
 
         let controller_handle = ControllerHandle::new(user_id, connector, self.controllers.clone());
 

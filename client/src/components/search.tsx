@@ -2,7 +2,7 @@ import _ from "lodash";
 import { Plus } from "@phosphor-icons/react";
 import { useRef, useState } from "react";
 import { SearchResults } from "../api";
-import { PlaylistElement } from "../types";
+import { Album } from "../types";
 import { useAuth } from "../contexts/auth";
 
 function SearchResult({
@@ -39,7 +39,7 @@ function SearchResult({
 export default function Search({
   addAlbum,
 }: {
-  addAlbum: (newElement: PlaylistElement) => void;
+  addAlbum: (newAlbum: Album) => void;
 }) {
   const [searchText, setSearchText] = useState("");
   const [results, setResults] = useState<SearchResults | null>(null);
@@ -78,9 +78,9 @@ export default function Search({
     albums = results.albums.map((a) => {
       const onAdd = () => {
         const run = async () => {
-          // TODO: don't add if there's an element with the same name already
-          const element = await apiClient.albumToElement(a.spotify_id);
-          addAlbum(element);
+          // TODO: don't add if there's an album with the same name already
+          const album = await apiClient.getAlbum(a.spotify_id);
+          addAlbum(album);
         };
 
         void run();

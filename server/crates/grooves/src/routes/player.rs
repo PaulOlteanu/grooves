@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use anyhow::anyhow;
 use axum::extract::ws::{Message, WebSocket};
 use axum::extract::{State, WebSocketUpgrade};
@@ -10,11 +12,15 @@ use grooves_model::{Playlist, User};
 use grooves_player::connector::MakeSpotifyConnector;
 use grooves_player::controller::Command as PlayerCommand;
 use serde::{Deserialize, Serialize};
+use tokio::time::timeout;
 use tracing::{info, warn};
+use uuid::Uuid;
 
 use crate::error::{GroovesError, GroovesResult};
 use crate::middleware::auth::get_user;
 use crate::{AppState, middleware};
+
+const AUTH_TIMEOUT: Duration = Duration::from_secs(10);
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -41,31 +47,37 @@ pub fn router(state: AppState) -> Router<AppState> {
 }
 
 async fn ws_handler(State(state): State<AppState>, ws: WebSocketUpgrade) -> impl IntoResponse {
-    ws.on_upgrade(move |websocket| async move {
-        handle_websocket(state, websocket).await;
-    })
+    ws.on_upgrade(move |websocket| handle_websocket(state, websocket))
 }
 
-async fn handle_websocket(state: AppState, mut websocket: WebSocket) {
-    // TODO: There should be a timeout on waiting for auth
-    // And a general idle timeout on the websocket connection
-    let mut user = loop {
-        let message = websocket.recv().await;
-        match message {
+async fn wait_for_auth(state: &AppState, websocket: &mut WebSocket) -> Option<User> {
+    loop {
+        match websocket.recv().await {
             Some(Ok(Message::Text(token))) => {
-                let Ok(Some(user)) = get_user(state.clone(), &token).await else {
-                    return;
-                };
-
-                break user;
+                return get_user(state.clone(), &token).await.ok().flatten();
             }
 
             // These are handled by the library
             Some(Ok(Message::Ping(_) | Message::Pong(_))) => {}
 
-            _ => return,
+            _ => return None,
         }
+    }
+}
+
+#[tracing::instrument(
+    name = "ws_connection",
+    skip(state, websocket),
+    fields(connection_id = %Uuid::new_v4(), user_id = tracing::field::Empty)
+)]
+async fn handle_websocket(state: AppState, mut websocket: WebSocket) {
+    // TODO: There should be a general idle timeout on the websocket connection
+    let Ok(Some(mut user)) = timeout(AUTH_TIMEOUT, wait_for_auth(&state, &mut websocket)).await
+    else {
+        return;
     };
+
+    tracing::Span::current().record("user_id", user.id);
 
     let Some(spotify_token) = user.token.take() else {
         return;
@@ -138,6 +150,10 @@ pub async fn command_handler(
                     .fetch_optional(&state.db_pool)
                     .await?
                     .ok_or(GroovesError::NotFound)?;
+
+            if playlist.albums.is_empty() {
+                return Err(GroovesError::InvalidRequest);
+            }
 
             PlayerCommand::Play {
                 playlist,

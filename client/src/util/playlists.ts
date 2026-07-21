@@ -1,45 +1,39 @@
-import { Playlist, PlaylistElement, Song } from "../types";
+import { Album, Playlist, Song } from "../types";
 
-export function addElement(
-  playlist: Playlist,
-  element: PlaylistElement,
-): Playlist {
-  return { ...playlist, elements: [...playlist.elements, element] };
+export function addAlbum(playlist: Playlist, album: Album): Playlist {
+  return { ...playlist, albums: [...playlist.albums, album] };
 }
 
-export function updateElement(
+export function updateAlbum(
   playlist: Playlist,
-  elementIndex: number,
-  updatedElement: PlaylistElement,
+  albumIndex: number,
+  updatedAlbum: Album,
 ) {
   return {
     ...playlist,
-    elements: playlist.elements.map((e, i) =>
-      i === elementIndex ? updatedElement : e,
+    albums: playlist.albums.map((a, i) =>
+      i === albumIndex ? updatedAlbum : a,
     ),
   };
 }
 
-export function removeElement(
+export function removeAlbum(
   playlist: Playlist,
-  elementIndex: number,
+  albumIndex: number,
 ): Playlist {
   return {
     ...playlist,
-    elements: playlist.elements.filter((_, i) => i !== elementIndex),
+    albums: playlist.albums.filter((_, i) => i !== albumIndex),
   };
 }
 
-export function addSong(element: PlaylistElement, song: Song): PlaylistElement {
-  return { ...element, songs: [...element.songs, song] };
+export function addSong(album: Album, song: Song): Album {
+  return { ...album, songs: [...album.songs, song] };
 }
 
-export function removeSong(
-  element: PlaylistElement,
-  songIndex: number,
-): PlaylistElement {
+export function removeSong(album: Album, songIndex: number): Album {
   return {
-    ...element,
-    songs: element.songs.filter((_, i) => i !== songIndex),
+    ...album,
+    songs: album.songs.filter((_, i) => i !== songIndex),
   };
 }

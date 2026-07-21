@@ -3,15 +3,15 @@ import { default as PlaylistComponent } from "../../components/playlist";
 import Search from "../../components/search";
 import { useAuth } from "../../contexts/auth";
 import usePlaylist from "../../hooks/usePlaylist";
-import { PlaylistElement } from "../../types";
-import { addElement } from "../../util/playlists";
+import { Album } from "../../types";
+import { addAlbum as addAlbumToPlaylist } from "../../util/playlists";
 
 function Page({ playlistId }: { playlistId: number }) {
   const { playlist, updatePlaylistMutation } = usePlaylist(playlistId);
 
   if (playlist) {
-    const addAlbum = (newElement: PlaylistElement) => {
-      const updatedPlaylist = addElement(playlist, newElement);
+    const addAlbum = (newAlbum: Album) => {
+      const updatedPlaylist = addAlbumToPlaylist(playlist, newAlbum);
       updatePlaylistMutation.mutate(updatedPlaylist);
     };
 

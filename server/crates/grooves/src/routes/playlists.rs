@@ -17,7 +17,7 @@ pub fn router(state: AppState) -> Router<AppState> {
     Router::new()
         .route("/", get(get_playlists).post(create_playlist))
         .route(
-            "/:playlistId",
+            "/{playlistId}",
             get(get_playlist)
                 .put(update_playlist)
                 .delete(delete_playlist),
@@ -61,6 +61,10 @@ async fn create_playlist(
     .fetch_one(&state.db_pool)
     .await?;
 
+    tracing::Span::current()
+        .record("playlist_id", playlist.id)
+        .record("playlist_name", playlist.name.as_str());
+
     Ok(Json(playlist))
 }
 
@@ -69,6 +73,8 @@ async fn get_playlist(
     Extension(current_user): Extension<User>,
     Path(playlist_id): Path<i32>,
 ) -> GroovesResult<impl IntoResponse> {
+    tracing::Span::current().record("playlist_id", playlist_id);
+
     let playlist: Playlist =
         sqlx::query_as("SELECT * FROM playlist WHERE id = $1 AND owner_id = $2")
             .bind(playlist_id)
@@ -86,6 +92,8 @@ async fn update_playlist(
     Path(playlist_id): Path<i32>,
     Json(payload): Json<CreatePlaylist>,
 ) -> GroovesResult<impl IntoResponse> {
+    tracing::Span::current().record("playlist_id", playlist_id);
+
     let playlist: Playlist = sqlx::query_as(
         r#"UPDATE playlist
             SET name = $1, albums = $2
@@ -108,6 +116,8 @@ async fn delete_playlist(
     Extension(current_user): Extension<User>,
     Path(playlist_id): Path<i32>,
 ) -> GroovesResult<impl IntoResponse> {
+    tracing::Span::current().record("playlist_id", playlist_id);
+
     let res = sqlx::query("DELETE FROM playlist WHERE id = $1 AND owner_id = $2")
         .bind(playlist_id)
         .bind(current_user.id)

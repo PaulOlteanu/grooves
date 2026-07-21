@@ -10,7 +10,8 @@ use rspotify::{AuthCodeSpotify, Token};
 use tokio::sync::broadcast;
 use tokio_stream::wrappers::BroadcastStream;
 use tokio_util::task::AbortOnDropHandle;
-use tracing::{info, trace};
+use tracing::{info, trace, warn};
+use uuid::Uuid;
 
 use crate::connector::{Connector, ConnectorEvent, ConnectorStream, MakeConnector};
 use crate::util;
@@ -28,10 +29,10 @@ impl MakeSpotifyConnector {
 impl MakeConnector for MakeSpotifyConnector {
     type Connector = SpotifyConnector;
 
-    fn make_connector(&mut self) -> Self::Connector {
+    fn make_connector(&mut self, user_id: i32) -> Self::Connector {
         let client = util::client_with_token(self.spotify_token.clone());
 
-        SpotifyConnector::new(client)
+        SpotifyConnector::new(client, user_id)
     }
 }
 
@@ -39,6 +40,7 @@ impl MakeConnector for MakeSpotifyConnector {
 //       per user for the _entire_ application, so that we can have one single source of token refreshing.
 //       That means the `MakeSpotifyConnector` will just take that client instead of a token.
 pub struct SpotifyConnector {
+    connector_id: Uuid,
     spotify_client: AuthCodeSpotify,
     event_receiver: broadcast::Receiver<ConnectorEvent>,
     current_album: Arc<Mutex<Option<Album>>>,
@@ -46,12 +48,16 @@ pub struct SpotifyConnector {
 }
 
 impl SpotifyConnector {
-    pub fn new(spotify_client: AuthCodeSpotify) -> Self {
+    pub fn new(spotify_client: AuthCodeSpotify, user_id: i32) -> Self {
+        let connector_id = Uuid::new_v4();
+
         let (event_sender, event_receiver) = broadcast::channel(64);
 
         let current_album = Arc::new(Mutex::new(None));
 
         let monitor = SpotifyMonitor {
+            connector_id,
+            user_id,
             spotify_client: spotify_client.clone(),
             event_sender,
             current_album: Arc::clone(&current_album),
@@ -61,11 +67,16 @@ impl SpotifyConnector {
         let monitor = AbortOnDropHandle::new(monitor);
 
         Self {
+            connector_id,
             spotify_client,
             event_receiver,
             current_album,
             _monitor: monitor,
         }
+    }
+
+    pub fn id(&self) -> Uuid {
+        self.connector_id
     }
 }
 
@@ -103,6 +114,8 @@ impl Connector for SpotifyConnector {
 /// A task that is responsible for polling Spotify's API to watch for the state of playback
 /// and sending notifications when it changes.
 struct SpotifyMonitor {
+    connector_id: Uuid,
+    user_id: i32,
     spotify_client: AuthCodeSpotify,
     event_sender: broadcast::Sender<ConnectorEvent>,
     current_album: Arc<Mutex<Option<Album>>>,
@@ -110,6 +123,11 @@ struct SpotifyMonitor {
 }
 
 impl SpotifyMonitor {
+    #[tracing::instrument(
+        name = "SpotifyMonitor::run",
+        skip(self),
+        fields(connector_id = %self.connector_id, user_id = %self.user_id)
+    )]
     async fn run(mut self) {
         let mut failures = 0;
 
@@ -121,6 +139,8 @@ impl SpotifyMonitor {
 
                     failures += 1;
                     if failures >= 5 {
+                        warn!("Spotify monitor giving up after repeated failures");
+                        let _ = self.event_sender.send(ConnectorEvent::ConnectionFailed);
                         break;
                     }
                 }

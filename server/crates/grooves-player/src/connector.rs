@@ -13,6 +13,10 @@ pub enum ConnectorEvent {
     // Stopped,
     SongChange { track_id: TrackId<'static> },
     AlbumEnd,
+
+    /// The connector gave up trying to watch playback after repeated failures.
+    /// The connector should be considered unusable, and recreated.
+    ConnectionFailed,
 }
 
 pub type ConnectorStream =
@@ -39,5 +43,5 @@ pub trait Connector: Send {
 pub trait MakeConnector: Send {
     type Connector: Connector;
 
-    fn make_connector(&mut self) -> Self::Connector;
+    fn make_connector(&mut self, user_id: i32) -> Self::Connector;
 }

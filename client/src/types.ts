@@ -7,7 +7,7 @@ export type Song = {
   spotify_id: string;
 };
 
-export type PlaylistElement = {
+export type Album = {
   name: string;
   image_url: string;
   artists: string;
@@ -16,12 +16,12 @@ export type PlaylistElement = {
 
 export type Playlist = {
   name: string;
-  elements: PlaylistElement[];
+  albums: Album[];
   id: number;
 };
 
 export enum DraggableType {
-  Element,
+  Album,
   Song,
   SearchResult,
 }
