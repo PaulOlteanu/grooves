@@ -2,8 +2,6 @@ import { useEffect, useState } from "react";
 import {
   ArrowBendDownLeft,
   ArrowBendDownRight,
-  SkipBack,
-  SkipForward,
   VinylRecord,
 } from "@phosphor-icons/react";
 import { useAuth } from "../../contexts/auth";
@@ -18,30 +16,14 @@ function PlaybackControls() {
   return (
     <div>
       <button
-        className="w-1/4"
-        onClick={() =>
-          void apiClient.sendPlayerCommand({ type: "prev_element" })
-        }
+        className="w-1/2"
+        onClick={() => void apiClient.sendPlayerCommand({ type: "prev_album" })}
       >
         <ArrowBendDownLeft height={32} width={32} className="mx-auto" />
       </button>
       <button
-        className="w-1/4"
-        onClick={() => void apiClient.sendPlayerCommand({ type: "prev_song" })}
-      >
-        <SkipBack height={32} width={32} className="mx-auto" />
-      </button>
-      <button
-        className="w-1/4"
-        onClick={() => void apiClient.sendPlayerCommand({ type: "next_song" })}
-      >
-        <SkipForward height={32} width={32} className="mx-auto" />
-      </button>
-      <button
-        className="w-1/4"
-        onClick={() =>
-          void apiClient.sendPlayerCommand({ type: "next_element" })
-        }
+        className="w-1/2"
+        onClick={() => void apiClient.sendPlayerCommand({ type: "next_album" })}
       >
         <ArrowBendDownRight height={32} width={32} className="mx-auto" />
       </button>
@@ -67,38 +49,34 @@ function isPlaybackInfo(val: unknown): val is PlaybackInfo {
 }
 
 export default function Player() {
-  const { apiClient } = useAuth();
+  const { apiClient, token } = useAuth();
 
-  if (!apiClient) {
+  if (!apiClient || !token) {
     return null;
   }
 
   const [playerState, setPlaybackInfo] = useState<PlaybackInfo | null>(null);
 
-  const setPlayerState = (data_str: any) => {
+  const setPlayerState = (data_str: string) => {
     if (!data_str) {
       setPlaybackInfo(null);
       return;
     }
 
-    const data: unknown = JSON.parse(data_str as string);
+    const data: unknown = JSON.parse(data_str);
     if (data === null || isPlaybackInfo(data)) {
       setPlaybackInfo(data);
     }
   };
 
   useEffect(() => {
-    const run = async () => {
-      const token = await apiClient.getSseToken();
-      const eventSource = new EventSource(
-        `${import.meta.env.VITE_API_URL}/player?token=${token}`,
-      );
+    const socket = new WebSocket(`${import.meta.env.VITE_WS_URL}/player`);
 
-      eventSource.onmessage = (e) => setPlayerState(e.data);
-    };
+    socket.onopen = () => socket.send(token);
+    socket.onmessage = (e) => setPlayerState(e.data as string);
 
-    void run();
-  }, []);
+    return () => socket.close();
+  }, [token]);
 
   if (playerState) {
     return (

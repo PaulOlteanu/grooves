@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "../contexts/auth";
 import { Playlist } from "../types";
 
@@ -10,56 +10,52 @@ export default function usePlaylist(id: number) {
     isLoading,
     isError,
     data: playlist,
-  } = useQuery(
-    ["playlist", id],
-    async () => {
+  } = useQuery({
+    queryKey: ["playlist", id],
+    queryFn: async () => {
       if (!apiClient) {
-        return Promise.reject();
+        return Promise.reject(new Error("no api client"));
       } else {
         return await apiClient.getPlaylist(id);
       }
     },
-    { retry: false, refetchOnWindowFocus: false },
-  );
+    retry: false,
+    refetchOnWindowFocus: false,
+  });
 
-  const updatePlaylistMutation = useMutation(
-    (playlist: Playlist) => {
+  const updatePlaylistMutation = useMutation({
+    mutationFn: (playlist: Playlist) => {
       if (!apiClient) {
-        return Promise.reject();
+        return Promise.reject(new Error("no api client"));
       } else {
         return apiClient.updatePlaylist(playlist);
       }
     },
-    {
-      onSuccess: (playlist) => {
-        void queryClient.invalidateQueries({
-          queryKey: ["playlist", playlist.id],
-        });
-      },
-
+    onSuccess: (playlist: Playlist) => {
+      void queryClient.invalidateQueries({
+        queryKey: ["playlist", playlist.id],
+      });
     },
-  );
+  });
 
-  const deletePlaylistMutation = useMutation(
-    (playlist: Playlist) => {
+  const deletePlaylistMutation = useMutation({
+    mutationFn: (playlist: Playlist) => {
       if (!apiClient) {
-        return Promise.reject();
+        return Promise.reject(new Error("no api client"));
       } else {
         void apiClient.deletePlaylist(playlist.id);
         return new Promise<number>((resolve) => resolve(playlist.id));
       }
     },
-    {
-      onSuccess: (playlist_id) => {
-        void queryClient.invalidateQueries({
-          queryKey: "playlists",
-        });
-        void queryClient.invalidateQueries({
-          queryKey: ["playlist", playlist_id],
-        });
-      },
+    onSuccess: (playlist_id: number) => {
+      void queryClient.invalidateQueries({
+        queryKey: ["playlists"],
+      });
+      void queryClient.invalidateQueries({
+        queryKey: ["playlist", playlist_id],
+      });
     },
-  );
+  });
 
   return {
     isLoading,

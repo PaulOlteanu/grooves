@@ -48,15 +48,14 @@ export default function LoginCallback() {
           return;
         }
 
-        const apiData = await apiResponse.json();
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access
-        const apiToken: string = apiData.token;
+        const apiData = (await apiResponse.json()) as { token?: string };
+        const apiToken = apiData.token;
         if (apiToken) {
           localStorage.setItem("apiToken", apiToken);
           setToken(apiToken);
           setLoginState(LoginState.Succeeded);
 
-          navigate("/");
+          void navigate("/");
         }
       } catch {
         failLogin();

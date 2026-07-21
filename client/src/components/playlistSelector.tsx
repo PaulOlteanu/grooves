@@ -15,12 +15,9 @@ function Playlist({ playlist }: { playlist: PlaylistT }) {
     <div className="px-2">
       <NavLink to={`/playlists/${playlist.id}`} className="group">
         {({ isActive }) => {
-          let bg = "";
-          if (isActive) {
-            bg = "bg-neutral-400/20 hover:bg-neutral-200/20";
-          } else {
-            bg = "hover:bg-neutral-600/20";
-          }
+          const bg = isActive
+            ? "bg-neutral-400/20 hover:bg-neutral-200/20"
+            : "hover:bg-neutral-600/20";
 
           return (
             <div className={"flex rounded py-2 px-2 " + bg}>

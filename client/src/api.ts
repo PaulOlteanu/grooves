@@ -29,6 +29,16 @@ export type SearchResults = {
   albums: AlbumSearchResult[];
 };
 
+export type PlayerCommand =
+  | {
+      type: "play";
+      playlist_id: number;
+      album_index?: number;
+      song_index?: number;
+    }
+  | { type: "next_album" }
+  | { type: "prev_album" };
+
 export default class ApiClient {
   axiosClient: AxiosInstance;
 
@@ -92,12 +102,7 @@ export default class ApiClient {
     return data;
   }
 
-  async sendPlayerCommand(command: object) {
-    await this.axiosClient.post("/player", command);
-  }
-
-  async getSseToken() {
-    const { data } = await this.axiosClient.get<string>("/player/sse_token");
-    return data;
+  async sendPlayerCommand(command: PlayerCommand) {
+    await this.axiosClient.post("/player/command", command);
   }
 }

@@ -1,4 +1,4 @@
-import { useQueryClient } from "react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { NavLink, Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../contexts/auth";
 
@@ -11,7 +11,7 @@ function LogoutButton() {
   function handleLogout() {
     clearToken();
     queryClient.removeQueries();
-    navigate("/");
+    void navigate("/");
   }
 
   return (

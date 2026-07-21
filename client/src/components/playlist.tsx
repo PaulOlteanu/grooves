@@ -148,9 +148,9 @@ export default function Playlist({ playlist }: { playlist: PlaylistT }) {
 
     const onPlay = () => {
       const playElement = {
-        type: "play",
+        type: "play" as const,
         playlist_id: playlist.id,
-        element_index: i,
+        album_index: i,
       };
 
       void apiClient.sendPlayerCommand(playElement);
@@ -176,7 +176,7 @@ export default function Playlist({ playlist }: { playlist: PlaylistT }) {
   });
 
   const playPlaylist = {
-    type: "play",
+    type: "play" as const,
     playlist_id: playlist.id,
   };
 

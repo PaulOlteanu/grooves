@@ -6,7 +6,7 @@ import "./index.css";
 import ErrorPage from "./error-page";
 
 import Root from "./routes/root";
-import { QueryClient, QueryClientProvider } from "react-query";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import PlaylistsPage from "./routes/playlists/playlistsPage";
 import PlaylistPage from "./routes/playlists/playlistPage";
 import Player from "./routes/player";

@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npx eslint *)",
+      "Bash(npx tsc *)",
+      "Read(//Users/paul/Programming/grooves/server/crates/grooves/src/**)"
+    ]
+  }
+}
