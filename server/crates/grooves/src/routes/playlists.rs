@@ -6,14 +6,11 @@ use axum::{Extension, Json, Router};
 use axum_macros::debug_handler;
 use grooves_model::{Album, Playlist, User};
 use serde::Deserialize;
-use tracing::info;
 
 use crate::error::{GroovesError, GroovesResult};
 use crate::{AppState, middleware};
 
 pub fn router(state: AppState) -> Router<AppState> {
-    info!("Creating playlist routes");
-
     Router::new()
         .route("/", get(get_playlists).post(create_playlist))
         .route(

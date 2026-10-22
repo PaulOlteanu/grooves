@@ -4,7 +4,7 @@ use std::time::Duration;
 use anyhow::{Context, bail};
 use futures_util::TryStreamExt;
 use grooves_model::Album;
-use rspotify::model::{FullTrack, PlayableItem, RepeatState, TrackId};
+use rspotify::model::{FullTrack, Offset, PlayableItem, RepeatState, TrackId};
 use rspotify::prelude::OAuthClient;
 use rspotify::{AuthCodeSpotify, Token};
 use tokio::sync::broadcast;
@@ -88,7 +88,7 @@ impl Connector for SpotifyConnector {
         Box::new(BroadcastStream::new(receiver).map_err(anyhow::Error::from))
     }
 
-    async fn play_album(&self, album: &Album) -> anyhow::Result<()> {
+    async fn play_album(&self, album: &Album, start_index: Option<usize>) -> anyhow::Result<()> {
         self.spotify_client
             .repeat(RepeatState::Off, None)
             .await
@@ -98,10 +98,26 @@ impl Connector for SpotifyConnector {
             .await
             .context("failed to disable shuffle")?;
 
-        let song_ids = album.songs.iter().map(|s| s.spotify_id.clone().into());
+        let offset = match start_index {
+            Some(index) => {
+                if let Some(id) = album.songs.get(index).map(|s| &s.spotify_id) {
+                    Some(Offset::Uri(id.to_string()))
+                } else {
+                    album
+                        .original_songs
+                        .first()
+                        .map(|id| Offset::Uri(id.to_string()))
+                }
+            }
+
+            None => album
+                .original_songs
+                .first()
+                .map(|id| Offset::Uri(id.to_string())),
+        };
 
         self.spotify_client
-            .start_uris_playback(song_ids, None, None, None)
+            .start_context_playback(album.spotify_id.clone().into(), None, offset, None)
             .await
             .context("failed to begin playback")?;
 

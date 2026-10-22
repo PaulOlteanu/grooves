@@ -1,11 +1,8 @@
-# fly.toml file generated for grooves-server on 2023-04-18T17:17:51-04:00
-
 app = "grooves-server"
-kill_signal = "SIGINT"
-kill_timeout = 5
+kill_signal = "SIGTERM"
+kill_timeout = 30
 mounts = []
 primary_region = "yyz"
-processes = []
 
 [build]
   build-target = "runner"
@@ -16,20 +13,31 @@ processes = []
   GROOVES_PORT="4000"
   RSPOTIFY_CLIENT_ID="1ef695e7fecc4086a26b8cd329e477dc"
 
-[[services]]
+[http_service]
   internal_port = 4000
-  processes = ["app"]
-  protocol = "tcp"
-  [services.concurrency]
-    hard_limit = 100
-    soft_limit = 75
+  force_https = true
+  auto_stop_machines = "off"
+  auto_start_machines = false
+  min_machines_running = 1
+  [http_service.concurrency]
     type = "connections"
+    soft_limit = 75
+    hard_limit = 100
 
-  [[services.ports]]
-    force_https = true
-    handlers = ["http"]
-    port = 80
+# [[services]]
+#   internal_port = 4000
+#   processes = ["app"]
+#   protocol = "tcp"
+#   [services.concurrency]
+#     hard_limit = 100
+#     soft_limit = 75
+#     type = "connections"
 
-  [[services.ports]]
-    handlers = ["tls", "http"]
-    port = 443
+#   [[services.ports]]
+#     force_https = true
+#     handlers = ["http"]
+#     port = 80
+
+#   [[services.ports]]
+#     handlers = ["tls", "http"]
+#     port = 443

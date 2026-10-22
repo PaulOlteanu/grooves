@@ -8,7 +8,7 @@ use rspotify::model::SubscriptionLevel;
 use rspotify::prelude::{BaseClient, Id, OAuthClient};
 use serde::Deserialize;
 use serde_json::json;
-use tracing::{info, trace};
+use tracing::trace;
 
 use crate::AppState;
 use crate::error::{GroovesError, GroovesResult};
@@ -16,7 +16,6 @@ use crate::util::generate_session_token;
 use crate::util::spotify::init_client;
 
 pub fn router() -> Router<AppState> {
-    info!("Creating auth routes");
     Router::new().route("/", post(login).delete(logout))
 }
 
@@ -45,7 +44,9 @@ async fn login(
             },
             other => tracing::error!(error = ?other, "spotify token request failed"),
         }
-        return Err(GroovesError::InternalError(anyhow!("failed to request token")));
+        return Err(GroovesError::InternalError(anyhow!(
+            "failed to request token"
+        )));
     }
 
     trace!("getting current user");

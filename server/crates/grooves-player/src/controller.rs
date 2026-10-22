@@ -49,12 +49,12 @@ struct ControllerState {
 }
 
 impl ControllerState {
-    fn get_current_album(&self) -> &Album {
+    fn current_album(&self) -> &Album {
         let index = self.order[self.current_album_index];
         &self.playlist.albums[index]
     }
 
-    fn get_current_song(&self) -> &Song {
+    fn current_song(&self) -> &Song {
         let index = self.order[self.current_album_index];
         let album = &self.playlist.albums[index];
         &album.songs[self.current_song_index]
@@ -75,11 +75,11 @@ impl ControllerState {
     }
 
     fn get_playback_info(&self) -> PlaybackInfo {
-        let album = self.get_current_album();
-        let song = self.get_current_song();
+        let album = self.current_album();
+        let song = self.current_song();
 
         PlaybackInfo {
-            image_url: song.image_url.clone(),
+            image_url: album.image_url.clone(),
             song_name: song.name.clone(),
             album_name: album.name.clone(),
             artists: song.artists.clone(),
@@ -207,12 +207,12 @@ impl Controller {
                 let current_song = self
                     .playback_state
                     .as_ref()
-                    .map(|s| s.get_current_song().spotify_id.clone_static());
+                    .map(|s| s.current_song().spotify_id.clone_static());
 
                 let playback_state = self.playback_state.insert(new_state);
-                let album = playback_state.get_current_album();
+                let album = playback_state.current_album();
 
-                self.connector.play_album(album).await?;
+                self.connector.play_album(album, None).await?;
 
                 if current_song.is_none_or(|s| s != album.songs[0].spotify_id) {
                     self.start_timeout();
@@ -227,8 +227,8 @@ impl Controller {
 
                 playback_state.increment_current();
 
-                let album = playback_state.get_current_album();
-                self.connector.play_album(album).await?;
+                let album = playback_state.current_album();
+                self.connector.play_album(album, None).await?;
                 self.start_timeout();
             }
 
@@ -240,8 +240,8 @@ impl Controller {
 
                 playback_state.decrement_current();
 
-                let album = playback_state.get_current_album();
-                self.connector.play_album(album).await?;
+                let album = playback_state.current_album();
+                self.connector.play_album(album, None).await?;
                 self.start_timeout();
             }
         }
@@ -259,7 +259,7 @@ impl Controller {
                 };
 
                 let index_in_album = playback_state
-                    .get_current_album()
+                    .current_album()
                     .songs
                     .iter()
                     .position(|s| s.spotify_id == track_id);
@@ -272,23 +272,46 @@ impl Controller {
                     self.send_state();
                     self.cancel_timeout();
                 } else {
-                    info!("song changed to one not in album");
-                    self.start_timeout();
+                    if let Some(original_index) = playback_state
+                        .current_album()
+                        .original_songs
+                        .iter()
+                        .position(|id| *id == track_id)
+                    {
+                        info!("song changed to one that was removed from album, skipping it");
+
+                        // Iterate over the remaining original_songs
+                        // Once we find one that is in songs, we can begin playing the album from that song
+                        // If we don't find any, we go to the next album
+                        for remaining_original_song in
+                            &playback_state.current_album().original_songs[original_index..]
+                        {
+                            if let Some(index) = playback_state
+                                .current_album()
+                                .songs
+                                .iter()
+                                .position(|s| s.spotify_id == *remaining_original_song)
+                            {
+                                self.connector
+                                    .play_album(playback_state.current_album(), Some(index))
+                                    .await?;
+                                self.start_timeout();
+
+                                return Ok(());
+                            }
+                        }
+
+                        // There were no remaining songs in original_songs that are in songs,
+                        // so we skip to the next album
+                        self.play_next_album().await?;
+                    } else {
+                        info!("song changed to one not in album");
+                        self.start_timeout();
+                    }
                 }
             }
 
-            ConnectorEvent::AlbumEnd => {
-                let playback_state = self
-                    .playback_state
-                    .as_mut()
-                    .context("missing playback state")?;
-
-                playback_state.increment_current();
-
-                let album = playback_state.get_current_album();
-                self.connector.play_album(album).await?;
-                self.start_timeout();
-            }
+            ConnectorEvent::AlbumEnd => self.play_next_album().await?,
 
             ConnectorEvent::ConnectionFailed => {
                 self.playback_state = None;
@@ -313,6 +336,21 @@ impl Controller {
         if self.playback_timeout.take().is_some() {
             debug!("cancelled playback timeout");
         }
+    }
+
+    async fn play_next_album(&mut self) -> anyhow::Result<()> {
+        let playback_state = self
+            .playback_state
+            .as_mut()
+            .context("missing playback state")?;
+
+        playback_state.increment_current();
+
+        let album = playback_state.current_album();
+        self.connector.play_album(album, None).await?;
+        self.start_timeout();
+
+        Ok(())
     }
 
     fn send_state(&self) {

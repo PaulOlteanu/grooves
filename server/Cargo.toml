@@ -14,7 +14,6 @@ chrono = "0.4"
 derive_more = { version = "2", features = ["display"] }
 futures-util = "0.3"
 itertools = "0.15"
-pin-project = "1.1"
 rand = "0.10"
 rspotify = { version = "0.16", default-features = false, features = [
   "client-reqwest",
@@ -31,12 +30,14 @@ sqlx = { version = "0.9", default-features = false, features = [
   "chrono",
   "json",
 ] }
-tokio = { version = "1.52", features = ["full"] }
+tokio = { version = "1.54", features = ["full"] }
 tokio-stream = { version = "0.1", features = ["sync"] }
 tokio-util = { version = "0.7", features = ["full"] }
-tower-http = { version = "0.7.0", features = ["trace", "cors"] }
+tower-http = { version = "0.7.1", features = ["trace", "cors"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+utoipa = { version = "6.0"}
+utoipa-axum = { version = "0.3" }
 uuid = { version = "1", features = ["v4"] }
 
 [workspace.lints.rust]

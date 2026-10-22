@@ -17,7 +17,7 @@ use tracing::{info, warn};
 use uuid::Uuid;
 
 use crate::error::{GroovesError, GroovesResult};
-use crate::middleware::auth::get_user;
+use crate::middleware::auth::get_user_from_auth_token;
 use crate::{AppState, middleware};
 
 const AUTH_TIMEOUT: Duration = Duration::from_secs(10);
@@ -35,8 +35,6 @@ pub enum Command {
 }
 
 pub fn router(state: AppState) -> Router<AppState> {
-    info!("Creating player routes");
-
     Router::new().route("/", get(ws_handler)).route(
         "/command",
         post(command_handler).route_layer(axum::middleware::from_fn_with_state(
@@ -54,7 +52,10 @@ async fn wait_for_auth(state: &AppState, websocket: &mut WebSocket) -> Option<Us
     loop {
         match websocket.recv().await {
             Some(Ok(Message::Text(token))) => {
-                return get_user(state.clone(), &token).await.ok().flatten();
+                return get_user_from_auth_token(state.clone(), &token)
+                    .await
+                    .ok()
+                    .flatten();
             }
 
             // These are handled by the library

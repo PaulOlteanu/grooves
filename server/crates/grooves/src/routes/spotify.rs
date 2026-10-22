@@ -12,15 +12,13 @@ use rspotify::model::{AlbumId, SearchResult, SearchType};
 use rspotify::prelude::{BaseClient, Id};
 use serde::Serialize;
 use serde_json::json;
-use tracing::{debug, info};
+use tracing::debug;
 
 use crate::error::{GroovesError, GroovesResult};
 use crate::util::spotify;
 use crate::{AppState, middleware};
 
 pub fn router(state: AppState) -> Router<AppState> {
-    info!("Creating spotify api routes");
-
     Router::new()
         .route("/search", get(search))
         .route("/album/{album_id}", get(get_album))
@@ -98,18 +96,19 @@ async fn get_album(
     debug!(album_id, "getting album from spotify");
     let album = client.album(AlbumId::from_id(album_id)?, None).await?;
     let image_url = get_max_image_url(&album.images).unwrap_or("");
-    let artists = album.artists.iter().map(|a| &a.name).join(", ");
 
-    // TODO: We should get the artists per-track, not just clone them from the album
     let songs: Vec<Song> = album
         .tracks
         .items
         .iter()
-        .map(|s| Song {
-            name: s.name.clone(),
-            image_url: image_url.to_string(),
-            artists: artists.clone(),
-            spotify_id: s.id.as_ref().unwrap().clone(),
+        .map(|s| {
+            let artists = s.artists.iter().map(|a| &a.name).join(", ");
+
+            Song {
+                name: s.name.clone(),
+                artists,
+                spotify_id: s.id.as_ref().unwrap().clone(),
+            }
         })
         .collect();
 
@@ -122,10 +121,20 @@ async fn get_album(
             .await?;
     }
 
+    let artists = album.artists.iter().map(|a| &a.name).join(", ");
+    let original_songs = album
+        .tracks
+        .items
+        .iter()
+        .filter_map(|t| t.id.clone())
+        .collect();
+
     let response = Album {
         name: album.name,
         artists,
         image_url: image_url.to_string(),
+        spotify_id: album.id,
+        original_songs,
         songs,
     };
 

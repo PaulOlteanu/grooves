@@ -11,7 +11,9 @@ pub enum ConnectorEvent {
     // Paused,
     // Resumed,
     // Stopped,
-    SongChange { track_id: TrackId<'static> },
+    SongChange {
+        track_id: TrackId<'static>,
+    },
     AlbumEnd,
 
     /// The connector gave up trying to watch playback after repeated failures.
@@ -37,7 +39,7 @@ pub trait Connector: Send {
     /// unusable, and recreated.
     async fn subscribe(&self) -> ConnectorStream;
 
-    async fn play_album(&self, album: &Album) -> anyhow::Result<()>;
+    async fn play_album(&self, album: &Album, start_index: Option<usize>) -> anyhow::Result<()>;
 }
 
 pub trait MakeConnector: Send {

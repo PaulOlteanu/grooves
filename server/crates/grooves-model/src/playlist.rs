@@ -1,5 +1,5 @@
 use derive_more::Display;
-use rspotify::model::TrackId;
+use rspotify::model::{AlbumId, TrackId};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 
@@ -18,13 +18,14 @@ pub struct Album {
     pub name: String,
     pub image_url: String,
     pub artists: String,
+    pub spotify_id: AlbumId<'static>,
+    pub original_songs: Vec<TrackId<'static>>,
     pub songs: Vec<Song>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Song {
     pub name: String,
-    pub image_url: String,
     pub artists: String,
     pub spotify_id: TrackId<'static>,
 }

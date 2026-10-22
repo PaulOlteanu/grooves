@@ -11,6 +11,8 @@ export type Album = {
   name: string;
   image_url: string;
   artists: string;
+  spotify_id: string;
+  original_songs: string[];
   songs: Song[];
 };
 
@@ -19,9 +21,3 @@ export type Playlist = {
   albums: Album[];
   id: number;
 };
-
-export enum DraggableType {
-  Album,
-  Song,
-  SearchResult,
-}

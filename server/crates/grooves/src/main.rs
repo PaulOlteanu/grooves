@@ -45,6 +45,7 @@ async fn main() {
     let _ = std::env::var("RSPOTIFY_CLIENT_ID").expect("RSPOTIFY_CLIENT_ID must be set");
     let _ = std::env::var("RSPOTIFY_CLIENT_SECRET").expect("RSPOTIFY_CLIENT_SECRET must be set");
 
+    // TODO: Migrate to sqlite
     let database_url = std::env::var("DATABASE_URL").expect("DATABASE_URL must be set");
 
     let connection_options = PgConnectOptions::from_str(&database_url)
@@ -54,7 +55,7 @@ async fn main() {
     info!("webserver connecting to database");
 
     let pool: PgPool = PoolOptions::new()
-        .max_connections(16)
+        .max_connections(4)
         .connect_with(connection_options)
         .await
         .expect("connection to postgres");
@@ -74,6 +75,8 @@ async fn main() {
     let addr = SocketAddr::new("0.0.0.0".parse().unwrap(), port);
 
     let listener = tokio::net::TcpListener::bind(addr).await.unwrap();
+
+    info!("starting grooves!");
 
     axum::serve(listener, router)
         .await

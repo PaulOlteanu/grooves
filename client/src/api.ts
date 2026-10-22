@@ -11,12 +11,6 @@ export function isApiError(x: unknown): x is ApiError {
 
 export type ApiResponse<T> = T | ApiError;
 
-export type SongSearchResult = {
-  name: string;
-  spotify_id: string;
-  image_url: string;
-};
-
 export type AlbumSearchResult = {
   name: string;
   spotify_id: string;
@@ -25,7 +19,6 @@ export type AlbumSearchResult = {
 };
 
 export type SearchResults = {
-  songs: SongSearchResult[];
   albums: AlbumSearchResult[];
 };
 
