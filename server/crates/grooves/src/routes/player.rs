@@ -164,7 +164,7 @@ pub async fn command_handler(
             song_index,
         } => {
             let playlist: Playlist =
-                sqlx::query_as("SELECT * FROM playlist WHERE id = ? AND owner_id = ?")
+                sqlx::query_as("SELECT * FROM playlists WHERE id = ? AND user_id = ?")
                     .bind(playlist_id)
                     .bind(current_user.id)
                     .fetch_optional(&state.db_pool)

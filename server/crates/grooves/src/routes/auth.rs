@@ -65,7 +65,7 @@ async fn login(
         return Err(GroovesError::InternalError(anyhow!("Must be premium user")));
     }
 
-    let existing_user: Option<User> = sqlx::query_as(r#"SELECT * FROM "user" WHERE spotify_id=?"#)
+    let existing_user: Option<User> = sqlx::query_as(r#"SELECT * FROM users WHERE spotify_id=?"#)
         .bind(user.id.id())
         .fetch_optional(&state.db_pool)
         .await?;
@@ -77,13 +77,13 @@ async fn login(
     };
 
     let user: User = if let Some(user) = existing_user {
-        sqlx::query_as(r#"UPDATE "user" SET token=? WHERE id=? RETURNING *"#)
+        sqlx::query_as(r#"UPDATE users SET token=? WHERE id=? RETURNING *"#)
             .bind(sqlx::types::Json::from(token))
             .bind(user.id)
             .fetch_one(&state.db_pool)
             .await?
     } else {
-        sqlx::query_as(r#"INSERT INTO "user" (spotify_id, token) VALUES (?, ?) RETURNING *"#)
+        sqlx::query_as(r#"INSERT INTO users (spotify_id, token) VALUES (?, ?) RETURNING *"#)
             .bind(user.id.id())
             .bind(sqlx::types::Json::from(token))
             .fetch_one(&state.db_pool)
@@ -97,7 +97,7 @@ async fn login(
     tracing::info!("created session");
 
     let session: Session =
-        sqlx::query_as(r#"INSERT INTO session (user_id, token) VALUES (?, ?) RETURNING *"#)
+        sqlx::query_as(r#"INSERT INTO sessions (user_id, token) VALUES (?, ?) RETURNING *"#)
             .bind(user.id)
             .bind(session_token)
             .fetch_one(&state.db_pool)

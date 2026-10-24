@@ -41,7 +41,7 @@ async fn get_playlists(
     Extension(current_user): Extension<User>,
 ) -> GroovesResult<Json<Vec<Playlist>>> {
     let playlists: Vec<grooves_model::Playlist> =
-        sqlx::query_as("SELECT * FROM playlist WHERE owner_id = ?")
+        sqlx::query_as("SELECT * FROM playlists WHERE user_id = ?")
             .bind(current_user.id)
             .fetch_all(&state.db_pool)
             .await?;
@@ -69,7 +69,7 @@ async fn create_playlist(
     Json(payload): Json<PlaylistRequest>,
 ) -> GroovesResult<Json<Playlist>> {
     let playlist: grooves_model::Playlist = sqlx::query_as(
-        "INSERT INTO playlist (name, owner_id, albums) VALUES (?, ?, ?) RETURNING *",
+        "INSERT INTO playlists (name, user_id, albums) VALUES (?, ?, ?) RETURNING *",
     )
     .bind(payload.name)
     .bind(current_user.id)
@@ -106,7 +106,7 @@ async fn get_playlist(
     tracing::Span::current().record("playlist_id", playlist_id);
 
     let playlist: grooves_model::Playlist =
-        sqlx::query_as("SELECT * FROM playlist WHERE id = ? AND owner_id = ?")
+        sqlx::query_as("SELECT * FROM playlists WHERE id = ? AND user_id = ?")
             .bind(playlist_id)
             .bind(current_user.id)
             .fetch_optional(&state.db_pool)
@@ -140,9 +140,9 @@ async fn update_playlist(
     tracing::Span::current().record("playlist_id", playlist_id);
 
     let playlist: grooves_model::Playlist = sqlx::query_as(
-        r#"UPDATE playlist
+        r#"UPDATE playlists
             SET name = ?, albums = ?
-            WHERE id = ? AND owner_id = ?
+            WHERE id = ? AND user_id = ?
             RETURNING *"#,
     )
     .bind(payload.name)
@@ -177,7 +177,7 @@ async fn delete_playlist(
 ) -> GroovesResult<StatusCode> {
     tracing::Span::current().record("playlist_id", playlist_id);
 
-    let res = sqlx::query("DELETE FROM playlist WHERE id = ? AND owner_id = ?")
+    let res = sqlx::query("DELETE FROM playlists WHERE id = ? AND user_id = ?")
         .bind(playlist_id)
         .bind(current_user.id)
         .execute(&state.db_pool)

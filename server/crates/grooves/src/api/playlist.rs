@@ -6,7 +6,7 @@ use utoipa::ToSchema;
 pub struct Playlist {
     pub id: i32,
     pub name: String,
-    pub owner_id: i32,
+    pub user_id: i32,
     pub albums: Vec<Album>,
 }
 
@@ -45,7 +45,7 @@ impl From<grooves_model::Playlist> for Playlist {
         Self {
             id: playlist.id,
             name: playlist.name,
-            owner_id: playlist.owner_id,
+            user_id: playlist.user_id,
             albums: playlist.albums.into_iter().map(Album::from).collect(),
         }
     }
