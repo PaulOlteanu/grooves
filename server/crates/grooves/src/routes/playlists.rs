@@ -41,7 +41,7 @@ async fn get_playlists(
     Extension(current_user): Extension<User>,
 ) -> GroovesResult<Json<Vec<Playlist>>> {
     let playlists: Vec<grooves_model::Playlist> =
-        sqlx::query_as("SELECT * FROM playlist WHERE owner_id = $1")
+        sqlx::query_as("SELECT * FROM playlist WHERE owner_id = ?")
             .bind(current_user.id)
             .fetch_all(&state.db_pool)
             .await?;
@@ -69,7 +69,7 @@ async fn create_playlist(
     Json(payload): Json<PlaylistRequest>,
 ) -> GroovesResult<Json<Playlist>> {
     let playlist: grooves_model::Playlist = sqlx::query_as(
-        "INSERT INTO playlist (name, owner_id, albums) VALUES ($1, $2, $3) RETURNING *",
+        "INSERT INTO playlist (name, owner_id, albums) VALUES (?, ?, ?) RETURNING *",
     )
     .bind(payload.name)
     .bind(current_user.id)
@@ -106,7 +106,7 @@ async fn get_playlist(
     tracing::Span::current().record("playlist_id", playlist_id);
 
     let playlist: grooves_model::Playlist =
-        sqlx::query_as("SELECT * FROM playlist WHERE id = $1 AND owner_id = $2")
+        sqlx::query_as("SELECT * FROM playlist WHERE id = ? AND owner_id = ?")
             .bind(playlist_id)
             .bind(current_user.id)
             .fetch_optional(&state.db_pool)
@@ -141,8 +141,8 @@ async fn update_playlist(
 
     let playlist: grooves_model::Playlist = sqlx::query_as(
         r#"UPDATE playlist
-            SET name = $1, albums = $2
-            WHERE id = $3 AND owner_id = $4
+            SET name = ?, albums = ?
+            WHERE id = ? AND owner_id = ?
             RETURNING *"#,
     )
     .bind(payload.name)
@@ -177,7 +177,7 @@ async fn delete_playlist(
 ) -> GroovesResult<StatusCode> {
     tracing::Span::current().record("playlist_id", playlist_id);
 
-    let res = sqlx::query("DELETE FROM playlist WHERE id = $1 AND owner_id = $2")
+    let res = sqlx::query("DELETE FROM playlist WHERE id = ? AND owner_id = ?")
         .bind(playlist_id)
         .bind(current_user.id)
         .execute(&state.db_pool)

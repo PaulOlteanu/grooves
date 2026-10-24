@@ -73,7 +73,7 @@ async fn search(
 
     let new_token = client.get_token().lock().await.unwrap().clone();
     if new_token != Some(token) {
-        sqlx::query(r#"UPDATE "user" SET token = $1 WHERE id = $2"#)
+        sqlx::query(r#"UPDATE "user" SET token = ? WHERE id = ?"#)
             .bind(sqlx::types::Json(new_token))
             .bind(current_user.id)
             .execute(&state.db_pool)
@@ -128,7 +128,7 @@ async fn get_album(
 
     let new_token = client.get_token().lock().await.unwrap().clone();
     if new_token != Some(token) {
-        sqlx::query(r#"UPDATE "user" SET token = $1 WHERE id = $2"#)
+        sqlx::query(r#"UPDATE "user" SET token = ? WHERE id = ?"#)
             .bind(sqlx::types::Json(new_token))
             .bind(current_user.id)
             .execute(&state.db_pool)

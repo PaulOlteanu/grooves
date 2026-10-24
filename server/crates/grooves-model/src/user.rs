@@ -10,6 +10,6 @@ use sqlx::FromRow;
 pub struct User {
     pub id: i32,
     pub spotify_id: String,
-    #[sqlx(json)]
+    #[sqlx(json(nullable))]
     pub token: Option<Token>,
 }

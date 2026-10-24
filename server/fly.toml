@@ -1,8 +1,11 @@
 app = "grooves-server"
 kill_signal = "SIGTERM"
 kill_timeout = 30
-mounts = []
 primary_region = "yyz"
+
+[mounts]
+  source = "grooves_data"
+  destination = "/data"
 
 [build]
   build-target = "runner"

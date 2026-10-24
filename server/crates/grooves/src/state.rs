@@ -1,7 +1,7 @@
 use grooves_player::registry::ControllerRegistry;
-use sqlx::PgPool;
+use sqlx::SqlitePool;
 
 pub struct State {
-    pub db_pool: PgPool,
+    pub db_pool: SqlitePool,
     pub controller_registry: ControllerRegistry,
 }

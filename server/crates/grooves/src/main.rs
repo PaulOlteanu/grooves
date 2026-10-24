@@ -1,11 +1,12 @@
 use std::net::SocketAddr;
 use std::str::FromStr;
 use std::sync::Arc;
+use std::time::Duration;
 
 use grooves_player::registry::ControllerRegistry;
 use sqlx::pool::PoolOptions;
-use sqlx::postgres::PgConnectOptions;
-use sqlx::{ConnectOptions, PgPool};
+use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode};
+use sqlx::{ConnectOptions, SqlitePool};
 use state::State;
 use tracing::info;
 use tracing_subscriber::EnvFilter;
@@ -46,23 +47,32 @@ async fn main() {
     let _ = std::env::var("RSPOTIFY_CLIENT_ID").expect("RSPOTIFY_CLIENT_ID must be set");
     let _ = std::env::var("RSPOTIFY_CLIENT_SECRET").expect("RSPOTIFY_CLIENT_SECRET must be set");
 
-    // TODO: Migrate to sqlite
     let database_url = std::env::var("DATABASE_URL").expect("DATABASE_URL must be set");
 
-    let connection_options = PgConnectOptions::from_str(&database_url)
-        .expect("valid database url")
+    let connection_options = SqliteConnectOptions::from_str(&database_url)
+        .expect("invalid database url")
+        .create_if_missing(true)
+        .journal_mode(SqliteJournalMode::Wal)
+        .busy_timeout(Duration::from_secs(5))
         .log_statements(tracing::log::LevelFilter::Debug);
 
     info!("webserver connecting to database");
 
-    let pool: PgPool = PoolOptions::new()
+    let db_pool: SqlitePool = PoolOptions::new()
         .max_connections(4)
         .connect_with(connection_options)
         .await
-        .expect("connection to postgres");
+        .expect("failed connecting to sqlite");
+
+    info!("running database migrations");
+
+    sqlx::migrate!("../../migrations")
+        .run(&db_pool)
+        .await
+        .expect("failed to run migrations");
 
     let state = Arc::new(State {
-        db_pool: pool,
+        db_pool,
         controller_registry: ControllerRegistry::new(),
     });
 

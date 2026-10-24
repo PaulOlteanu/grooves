@@ -44,7 +44,7 @@ pub async fn get_user_from_auth_token(
     state: AppState,
     token: &str,
 ) -> anyhow::Result<Option<User>> {
-    let user: Option<User> = sqlx::query_as(r#"SELECT "user".* FROM session JOIN "user" ON session.user_id = "user".id WHERE session.token=$1"#)
+    let user: Option<User> = sqlx::query_as(r#"SELECT "user".* FROM session JOIN "user" ON session.user_id = "user".id WHERE session.token=?"#)
         .bind(token)
         .fetch_optional(&state.db_pool)
         .await?;
