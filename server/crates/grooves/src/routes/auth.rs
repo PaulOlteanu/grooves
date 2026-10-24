@@ -15,7 +15,7 @@ use crate::error::{GroovesError, GroovesResult};
 use crate::middleware::auth::bearer_token;
 use crate::util::{generate_session_token, hash_session_token};
 
-pub fn router() -> OpenApiRouter<AppState> {
+pub fn routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new().routes(routes!(login, logout))
 }
 
@@ -116,6 +116,7 @@ async fn login(
         (status = 200, description = "Logged out"),
         (status = 401, description = "Missing session token"),
     ),
+    security(("bearer" = [])),
 )]
 async fn logout(State(state): State<AppState>, headers: HeaderMap) -> GroovesResult<()> {
     let auth_token = bearer_token(&headers)?;

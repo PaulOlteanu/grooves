@@ -3,27 +3,18 @@ use std::str::FromStr;
 use std::sync::Arc;
 use std::time::Duration;
 
-use config::Config;
 use grooves_player::registry::ControllerRegistry;
 use grooves_player::spotify::SpotifyClients;
+use grooves_server::config::Config;
+use grooves_server::routes;
+use grooves_server::state::State;
 use sqlx::pool::PoolOptions;
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode};
 use sqlx::{ConnectOptions, SqlitePool};
-use state::State;
 use tracing::{error, info};
 use tracing_subscriber::EnvFilter;
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
-
-mod api;
-mod config;
-mod error;
-mod middleware;
-mod routes;
-mod state;
-mod util;
-
-type AppState = Arc<State>;
 
 #[tokio::main]
 async fn main() {
@@ -92,8 +83,7 @@ async fn main() {
         spotify,
     });
 
-    let (router, _openapi) = routes::router(state.clone()).split_for_parts();
-    let router = router.with_state(Arc::clone(&state));
+    let router = routes::router(Arc::clone(&state)).with_state(Arc::clone(&state));
 
     let addr = SocketAddr::new("0.0.0.0".parse().unwrap(), state.config.port);
 

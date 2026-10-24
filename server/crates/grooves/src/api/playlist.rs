@@ -1,13 +1,20 @@
 use rspotify::model::{AlbumId, TrackId};
 use serde::{Deserialize, Serialize};
+use sqlx::FromRow;
 use utoipa::ToSchema;
 
 #[derive(Clone, Debug, Serialize, ToSchema)]
 pub struct Playlist {
     pub id: i32,
     pub name: String,
-    pub user_id: i32,
     pub albums: Vec<Album>,
+}
+
+/// A playlist without its albums, for listing playlists
+#[derive(Clone, Debug, Serialize, ToSchema, FromRow)]
+pub struct PlaylistSummary {
+    pub id: i32,
+    pub name: String,
 }
 
 /// Used for both creating and updating a playlist
@@ -45,7 +52,6 @@ impl From<grooves_model::Playlist> for Playlist {
         Self {
             id: playlist.id,
             name: playlist.name,
-            user_id: playlist.user_id,
             albums: playlist.albums.into_iter().map(Album::from).collect(),
         }
     }

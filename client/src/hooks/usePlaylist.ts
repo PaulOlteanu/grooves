@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "../contexts/auth";
-import { Playlist } from "../types";
+import { Playlist, PlaylistSummary } from "../types";
 
 export default function usePlaylist(id: number) {
   const queryClient = useQueryClient();
@@ -39,7 +39,7 @@ export default function usePlaylist(id: number) {
   });
 
   const deletePlaylistMutation = useMutation({
-    mutationFn: (playlist: Playlist) => {
+    mutationFn: (playlist: PlaylistSummary) => {
       if (!apiClient) {
         return Promise.reject(new Error("no api client"));
       } else {

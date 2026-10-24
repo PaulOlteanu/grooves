@@ -16,23 +16,20 @@ use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 use uuid::Uuid;
 
+use crate::AppState;
 use crate::api::player::{PlaybackInfo, PlayerCommand};
 use crate::error::{GroovesError, GroovesResult};
 use crate::middleware::auth::get_user_from_auth_token;
-use crate::{AppState, middleware};
 
 const AUTH_TIMEOUT: Duration = Duration::from_secs(10);
 
-pub fn router(state: AppState) -> OpenApiRouter<AppState> {
-    // `route_layer` only applies to routes added before it, so the websocket
-    // (which authenticates over the socket itself) is added afterwards.
-    OpenApiRouter::new()
-        .routes(routes!(command_handler))
-        .route_layer(axum::middleware::from_fn_with_state(
-            state,
-            middleware::auth::auth,
-        ))
-        .routes(routes!(ws_handler))
+pub fn authed_routes() -> OpenApiRouter<AppState> {
+    OpenApiRouter::new().routes(routes!(command_handler))
+}
+
+/// The websocket authenticates over the socket itself
+pub fn public_routes() -> OpenApiRouter<AppState> {
+    OpenApiRouter::new().routes(routes!(ws_handler))
 }
 
 /// Subscribe to playback updates

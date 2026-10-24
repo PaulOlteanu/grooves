@@ -2,6 +2,7 @@
 name = "grooves-server"
 version = "0.0.0"
 edition = "2024"
+default-run = "grooves-server"
 
 [dependencies]
 anyhow.workspace = true

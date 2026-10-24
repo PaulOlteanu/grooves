@@ -1,5 +1,5 @@
 import axios, { AxiosInstance } from "axios";
-import { Album, ApiToken, Playlist, Song } from "./types";
+import { Album, ApiToken, Playlist, PlaylistSummary } from "./types";
 
 export type ApiError = {
   message: string;
@@ -15,7 +15,6 @@ export type AlbumSearchResult = {
   name: string;
   spotify_id: string;
   image_url: string;
-  songs: Song[];
 };
 
 export type SearchResults = {
@@ -45,7 +44,8 @@ export default class ApiClient {
   }
 
   async getPlaylists() {
-    const { data } = await this.axiosClient.get<Playlist[]>("/playlists");
+    const { data } =
+      await this.axiosClient.get<PlaylistSummary[]>("/playlists");
     return data;
   }
 

@@ -10,19 +10,15 @@ use tracing::debug;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
+use crate::AppState;
 use crate::api::playlist::{Album, Song};
 use crate::api::spotify::{AlbumSearchResult, SearchQuery, SearchResponse};
 use crate::error::{GroovesError, GroovesResult};
-use crate::{AppState, middleware};
 
-pub fn router(state: AppState) -> OpenApiRouter<AppState> {
+pub fn authed_routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(search))
         .routes(routes!(get_album))
-        .route_layer(axum::middleware::from_fn_with_state(
-            state,
-            middleware::auth::auth,
-        ))
 }
 
 /// Search Spotify for albums

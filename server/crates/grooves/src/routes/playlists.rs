@@ -6,18 +6,14 @@ use grooves_model::User;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
-use crate::api::playlist::{Playlist, PlaylistRequest};
+use crate::AppState;
+use crate::api::playlist::{Playlist, PlaylistRequest, PlaylistSummary};
 use crate::error::{GroovesError, GroovesResult};
-use crate::{AppState, middleware};
 
-pub fn router(state: AppState) -> OpenApiRouter<AppState> {
+pub fn authed_routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(get_playlists, create_playlist))
         .routes(routes!(get_playlist, update_playlist, delete_playlist))
-        .route_layer(axum::middleware::from_fn_with_state(
-            state,
-            middleware::auth::auth,
-        ))
 }
 
 fn into_model_albums(albums: Vec<crate::api::playlist::Album>) -> Vec<grooves_model::Album> {
@@ -30,7 +26,7 @@ fn into_model_albums(albums: Vec<crate::api::playlist::Album>) -> Vec<grooves_mo
     path = "/",
     tag = "playlists",
     responses(
-        (status = 200, description = "The user's playlists", body = Vec<Playlist>),
+        (status = 200, description = "The user's playlists", body = Vec<PlaylistSummary>),
         (status = 401, description = "Missing or invalid session token"),
         (status = 500, description = "Internal server error", body = String),
     ),
@@ -39,14 +35,14 @@ fn into_model_albums(albums: Vec<crate::api::playlist::Album>) -> Vec<grooves_mo
 async fn get_playlists(
     State(state): State<AppState>,
     Extension(current_user): Extension<User>,
-) -> GroovesResult<Json<Vec<Playlist>>> {
-    let playlists: Vec<grooves_model::Playlist> =
-        sqlx::query_as("SELECT * FROM playlists WHERE user_id = ?")
+) -> GroovesResult<Json<Vec<PlaylistSummary>>> {
+    let playlists: Vec<PlaylistSummary> =
+        sqlx::query_as("SELECT id, name FROM playlists WHERE user_id = ?")
             .bind(current_user.id)
             .fetch_all(&state.db_pool)
             .await?;
 
-    Ok(Json(playlists.into_iter().map(Playlist::from).collect()))
+    Ok(Json(playlists))
 }
 
 /// Create a playlist

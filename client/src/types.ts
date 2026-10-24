@@ -2,7 +2,6 @@ export type ApiToken = string;
 
 export type Song = {
   name: string;
-  image_url: string;
   artists: string;
   spotify_id: string;
 };
@@ -20,4 +19,9 @@ export type Playlist = {
   name: string;
   albums: Album[];
   id: number;
+};
+
+export type PlaylistSummary = {
+  id: number;
+  name: string;
 };
