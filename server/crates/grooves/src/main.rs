@@ -73,6 +73,7 @@ async fn main() {
 
     info!("running database migrations");
 
+    // TODO: Not embed all migrations into the binary
     sqlx::migrate!("../../migrations")
         .run(&db_pool)
         .await
@@ -84,8 +85,6 @@ async fn main() {
         format!("{}/callback", config.frontend_url),
     );
 
-    let port = config.port;
-
     let state = Arc::new(State {
         config,
         db_pool,
@@ -94,9 +93,9 @@ async fn main() {
     });
 
     let (router, _openapi) = routes::router(state.clone()).split_for_parts();
-    let router = router.with_state(state);
+    let router = router.with_state(Arc::clone(&state));
 
-    let addr = SocketAddr::new("0.0.0.0".parse().unwrap(), port);
+    let addr = SocketAddr::new("0.0.0.0".parse().unwrap(), state.config.port);
 
     let listener = tokio::net::TcpListener::bind(addr).await.unwrap();
 

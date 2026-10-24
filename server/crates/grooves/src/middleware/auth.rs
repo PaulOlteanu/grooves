@@ -1,4 +1,5 @@
 use axum::extract::{Request, State};
+use axum::http::HeaderMap;
 use axum::middleware::Next;
 use axum::response::Response;
 use grooves_model::User;
@@ -6,28 +7,14 @@ use tracing::warn;
 
 use crate::AppState;
 use crate::error::{GroovesError, GroovesResult};
+use crate::util::hash_session_token;
 
 pub async fn auth(
     State(state): State<AppState>,
     mut req: Request,
     next: Next,
 ) -> GroovesResult<Response> {
-    let auth_header = req
-        .headers()
-        .get(axum::http::header::AUTHORIZATION)
-        .and_then(|header| header.to_str().ok());
-
-    let Some(auth_header) = auth_header else {
-        warn!("missing authorization header");
-        return Err(GroovesError::Unauthorized);
-    };
-
-    if !auth_header.starts_with("Bearer ") {
-        warn!("invalid authorization header format");
-        return Err(GroovesError::Unauthorized);
-    }
-
-    let auth_token = &auth_header[7..];
+    let auth_token = bearer_token(req.headers())?;
 
     let user = get_user_from_auth_token(state, auth_token)
         .await
@@ -40,12 +27,30 @@ pub async fn auth(
     Ok(next.run(req).await)
 }
 
+pub fn bearer_token(headers: &HeaderMap) -> GroovesResult<&str> {
+    let auth_header = headers
+        .get(axum::http::header::AUTHORIZATION)
+        .and_then(|header| header.to_str().ok());
+
+    let Some(auth_header) = auth_header else {
+        warn!("missing authorization header");
+        return Err(GroovesError::Unauthorized);
+    };
+
+    let Some(auth_token) = auth_header.strip_prefix("Bearer ") else {
+        warn!("invalid authorization header format");
+        return Err(GroovesError::Unauthorized);
+    };
+
+    Ok(auth_token)
+}
+
 pub async fn get_user_from_auth_token(
     state: AppState,
     token: &str,
 ) -> anyhow::Result<Option<User>> {
-    let user: Option<User> = sqlx::query_as(r#"SELECT users.* FROM sessions JOIN users ON sessions.user_id = users.id WHERE sessions.token=?"#)
-        .bind(token)
+    let user: Option<User> = sqlx::query_as(r#"SELECT users.* FROM sessions JOIN users ON sessions.user_id = users.id WHERE sessions.token_hash=?"#)
+        .bind(hash_session_token(token))
         .fetch_optional(&state.db_pool)
         .await?;
 

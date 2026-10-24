@@ -1,7 +1,8 @@
 use anyhow::{Context, anyhow};
 use axum::Json;
 use axum::extract::State;
-use grooves_model::{Session, User};
+use axum::http::HeaderMap;
+use grooves_model::User;
 use rspotify::model::SubscriptionLevel;
 use rspotify::prelude::{BaseClient, Id, OAuthClient};
 use tracing::trace;
@@ -11,7 +12,8 @@ use utoipa_axum::routes;
 use crate::AppState;
 use crate::api::auth::{LoginRequest, LoginResponse};
 use crate::error::{GroovesError, GroovesResult};
-use crate::util::generate_session_token;
+use crate::middleware::auth::bearer_token;
+use crate::util::{generate_session_token, hash_session_token};
 
 pub fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new().routes(routes!(login, logout))
@@ -94,26 +96,34 @@ async fn login(
 
     tracing::info!("created session");
 
-    let session: Session =
-        sqlx::query_as(r#"INSERT INTO sessions (user_id, token) VALUES (?, ?) RETURNING *"#)
-            .bind(user.id)
-            .bind(session_token)
-            .fetch_one(&state.db_pool)
-            .await?;
+    sqlx::query(r#"INSERT INTO sessions (user_id, token_hash) VALUES (?, ?)"#)
+        .bind(user.id)
+        .bind(hash_session_token(&session_token))
+        .execute(&state.db_pool)
+        .await?;
 
     Ok(Json(LoginResponse {
-        token: session.token,
+        token: session_token,
     }))
 }
 
-/// Log out (not yet implemented)
+/// Log out
 #[utoipa::path(
     delete,
     path = "/",
     tag = "auth",
-    responses((status = 200, description = "Logged out", body = String)),
+    responses(
+        (status = 200, description = "Logged out"),
+        (status = 401, description = "Missing session token"),
+    ),
 )]
-// TODO: This
-async fn logout() -> &'static str {
-    "TODO"
+async fn logout(State(state): State<AppState>, headers: HeaderMap) -> GroovesResult<()> {
+    let auth_token = bearer_token(&headers)?;
+
+    sqlx::query(r#"DELETE FROM sessions WHERE token_hash=?"#)
+        .bind(hash_session_token(auth_token))
+        .execute(&state.db_pool)
+        .await?;
+
+    Ok(())
 }
