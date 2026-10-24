@@ -39,12 +39,10 @@ impl Modify for BearerAuth {
 }
 
 pub fn router(state: AppState) -> OpenApiRouter<AppState> {
-    let frontend_url = std::env::var("FRONTEND_URL").unwrap();
-
     let allowed_urls = [
         "http://localhost:5173".parse().unwrap(),
         "http://127.0.0.1:5173".parse().unwrap(),
-        frontend_url.parse().unwrap(),
+        state.config.frontend_url.parse().unwrap(),
     ];
 
     let cors = CorsLayer::new()

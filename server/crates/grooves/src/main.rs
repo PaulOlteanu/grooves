@@ -3,17 +3,20 @@ use std::str::FromStr;
 use std::sync::Arc;
 use std::time::Duration;
 
+use config::Config;
 use grooves_player::registry::ControllerRegistry;
+use grooves_player::spotify::SpotifyClients;
 use sqlx::pool::PoolOptions;
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode};
 use sqlx::{ConnectOptions, SqlitePool};
 use state::State;
-use tracing::info;
+use tracing::{error, info};
 use tracing_subscriber::EnvFilter;
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
 
 mod api;
+mod config;
 mod error;
 mod middleware;
 mod routes;
@@ -43,13 +46,17 @@ async fn main() {
         .with(subscriber)
         .init();
 
-    let _ = std::env::var("FRONTEND_URL").expect("FRONTEND_URL must be set");
-    let _ = std::env::var("RSPOTIFY_CLIENT_ID").expect("RSPOTIFY_CLIENT_ID must be set");
-    let _ = std::env::var("RSPOTIFY_CLIENT_SECRET").expect("RSPOTIFY_CLIENT_SECRET must be set");
+    let config = match Config::load() {
+        Ok(config) => config,
+        Err(err) => {
+            error!("{err}");
+            std::process::exit(1);
+        }
+    };
 
-    let database_url = std::env::var("DATABASE_URL").expect("DATABASE_URL must be set");
+    info!(?config, "loaded config");
 
-    let connection_options = SqliteConnectOptions::from_str(&database_url)
+    let connection_options = SqliteConnectOptions::from_str(&config.database_url)
         .expect("invalid database url")
         .create_if_missing(true)
         .journal_mode(SqliteJournalMode::Wal)
@@ -71,18 +78,23 @@ async fn main() {
         .await
         .expect("failed to run migrations");
 
+    let spotify = SpotifyClients::new(
+        &config.spotify.client_id,
+        &config.spotify.client_secret,
+        format!("{}/callback", config.frontend_url),
+    );
+
+    let port = config.port;
+
     let state = Arc::new(State {
+        config,
         db_pool,
         controller_registry: ControllerRegistry::new(),
+        spotify,
     });
 
     let (router, _openapi) = routes::router(state.clone()).split_for_parts();
     let router = router.with_state(state);
-
-    let port = std::env::var("GROOVES_PORT")
-        .expect("GROOVES_PORT must be set")
-        .parse()
-        .expect("Invalid GROOVES_PORT");
 
     let addr = SocketAddr::new("0.0.0.0".parse().unwrap(), port);
 

@@ -87,7 +87,7 @@ async fn handle_websocket(state: AppState, mut websocket: WebSocket) {
         return;
     };
 
-    let make_connector = MakeSpotifyConnector::new(spotify_token);
+    let make_connector = MakeSpotifyConnector::new(state.spotify.clone(), spotify_token);
     let controller_handle = state
         .controller_registry
         .get_or_create_controller(user.id, make_connector);
@@ -188,7 +188,7 @@ pub async fn command_handler(
     let Some(spotify_token) = current_user.token.take() else {
         return Err(GroovesError::Unauthorized);
     };
-    let make_connector = MakeSpotifyConnector::new(spotify_token);
+    let make_connector = MakeSpotifyConnector::new(state.spotify.clone(), spotify_token);
     let controller_handle = registry.get_or_create_controller(current_user.id, make_connector);
 
     match controller_handle.send_command(player_command) {

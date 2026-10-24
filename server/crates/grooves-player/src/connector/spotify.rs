@@ -14,15 +14,19 @@ use tracing::{info, trace, warn};
 use uuid::Uuid;
 
 use crate::connector::{Connector, ConnectorEvent, ConnectorStream, MakeConnector};
-use crate::util;
+use crate::spotify::SpotifyClients;
 
 pub struct MakeSpotifyConnector {
+    spotify_clients: SpotifyClients,
     spotify_token: Token,
 }
 
 impl MakeSpotifyConnector {
-    pub fn new(spotify_token: Token) -> Self {
-        Self { spotify_token }
+    pub fn new(spotify_clients: SpotifyClients, spotify_token: Token) -> Self {
+        Self {
+            spotify_clients,
+            spotify_token,
+        }
     }
 }
 
@@ -30,7 +34,7 @@ impl MakeConnector for MakeSpotifyConnector {
     type Connector = SpotifyConnector;
 
     fn make_connector(&mut self, user_id: i32) -> Self::Connector {
-        let client = util::client_with_token(self.spotify_token.clone());
+        let client = self.spotify_clients.with_token(self.spotify_token.clone());
 
         SpotifyConnector::new(client, user_id)
     }

@@ -13,7 +13,6 @@ use utoipa_axum::routes;
 use crate::api::playlist::{Album, Song};
 use crate::api::spotify::{AlbumSearchResult, SearchQuery, SearchResponse};
 use crate::error::{GroovesError, GroovesResult};
-use crate::util::spotify;
 use crate::{AppState, middleware};
 
 pub fn router(state: AppState) -> OpenApiRouter<AppState> {
@@ -48,8 +47,7 @@ async fn search(
 ) -> GroovesResult<Json<SearchResponse>> {
     let token = current_user.token.ok_or(GroovesError::Unauthorized)?;
 
-    // TODO: Get this from the app state
-    let client = spotify::client_with_token(token.clone());
+    let client = state.spotify.with_token(token.clone());
 
     debug!(query, "searching spotify for albums");
     let SearchResult::Albums(albums) = client
@@ -104,8 +102,7 @@ async fn get_album(
 ) -> GroovesResult<Json<Album>> {
     let token = current_user.token.ok_or(GroovesError::Unauthorized)?;
 
-    // TODO: Get this from the app state
-    let client = spotify::client_with_token(token.clone());
+    let client = state.spotify.with_token(token.clone());
 
     debug!(album_id, "getting album from spotify");
     let album = client.album(AlbumId::from_id(album_id)?, None).await?;

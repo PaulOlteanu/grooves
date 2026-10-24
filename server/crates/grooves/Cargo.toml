@@ -7,6 +7,7 @@ edition = "2024"
 anyhow.workspace = true
 axum.workspace = true
 axum-macros.workspace = true
+figment.workspace = true
 futures-util.workspace = true
 grooves-model.workspace = true
 grooves-player.workspace = true

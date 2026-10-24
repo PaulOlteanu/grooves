@@ -12,6 +12,7 @@ axum = { version = "0.8", features = ["default", "ws"] }
 axum-macros = "0.5.1"
 chrono = "0.4"
 derive_more = { version = "2", features = ["display"] }
+figment = { version = "0.10.19", features = ["env"] }
 futures-util = "0.3"
 itertools = "0.15"
 rand = "0.10"

@@ -12,7 +12,6 @@ use crate::AppState;
 use crate::api::auth::{LoginRequest, LoginResponse};
 use crate::error::{GroovesError, GroovesResult};
 use crate::util::generate_session_token;
-use crate::util::spotify::init_client;
 
 pub fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new().routes(routes!(login, logout))
@@ -36,8 +35,7 @@ async fn login(
     State(state): State<AppState>,
     Json(payload): Json<LoginRequest>,
 ) -> GroovesResult<Json<LoginResponse>> {
-    let mut client = init_client();
-    client.oauth.redirect_uri = format!("{}/callback", std::env::var("FRONTEND_URL").unwrap());
+    let client = state.spotify.unauthenticated();
 
     trace!("requesting token");
     if let Err(err) = client.request_token(&payload.code).await {
