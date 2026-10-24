@@ -107,23 +107,4 @@ impl ControllerRegistry {
 
         controller_handle
     }
-
-    // TODO: Do we need this
-    // pub fn send_command(&self, user: User, command: Command) -> anyhow::Result<()> {
-    //     if let Some(connection) = self.get_controller_connection(user.id) {
-    //         Ok(connection.sender.send(command)?)
-    //     } else if let Command::Play { .. } = command {
-    //         if let Some(token) = user.token {
-    //             let spotify_client = client_with_token(token);
-    //             let connection = self.new_controller(user.id, spotify_client);
-    //             Ok(connection.sender.send(command)?)
-    //         } else {
-    //             Err(anyhow!("no token"))
-    //         }
-    //     } else {
-    //         Err(anyhow!(
-    //             "no controller and command wasn't to begin playback"
-    //         ))
-    //     }
-    // }
 }

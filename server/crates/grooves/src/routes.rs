@@ -13,7 +13,6 @@ use utoipa_axum::router::OpenApiRouter;
 use crate::{AppState, api};
 
 mod auth;
-mod backfill;
 mod player;
 mod playlists;
 mod spotify;
@@ -65,7 +64,6 @@ pub fn router(state: AppState) -> OpenApiRouter<AppState> {
         .nest("/player", player::router(Arc::clone(&state)))
         .nest("/playlists", playlists::router(Arc::clone(&state)))
         .nest("/spotify", spotify::router(Arc::clone(&state)))
-        .nest("/backfill", backfill::router(state))
         .layer(cors)
         .layer(
             TraceLayer::new_for_http().make_span_with(|request: &Request| {
