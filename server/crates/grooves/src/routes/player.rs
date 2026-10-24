@@ -3,48 +3,51 @@ use std::time::Duration;
 use anyhow::anyhow;
 use axum::extract::ws::{Message, WebSocket};
 use axum::extract::{State, WebSocketUpgrade};
-use axum::response::IntoResponse;
-use axum::routing::{get, post};
-use axum::{Extension, Json, Router};
+use axum::response::Response;
+use axum::{Extension, Json};
 use axum_macros::debug_handler;
 use futures_util::StreamExt;
 use grooves_model::{Playlist, User};
 use grooves_player::connector::MakeSpotifyConnector;
-use grooves_player::controller::Command as PlayerCommand;
-use serde::{Deserialize, Serialize};
+use grooves_player::controller::Command as ControllerCommand;
 use tokio::time::timeout;
 use tracing::{info, warn};
+use utoipa_axum::router::OpenApiRouter;
+use utoipa_axum::routes;
 use uuid::Uuid;
 
+use crate::api::player::{PlaybackInfo, PlayerCommand};
 use crate::error::{GroovesError, GroovesResult};
 use crate::middleware::auth::get_user_from_auth_token;
 use crate::{AppState, middleware};
 
 const AUTH_TIMEOUT: Duration = Duration::from_secs(10);
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(tag = "type", rename_all = "snake_case")]
-pub enum Command {
-    Play {
-        playlist_id: i32,
-        album_index: Option<usize>,
-        song_index: Option<usize>,
-    },
-    NextAlbum,
-    PrevAlbum,
-}
-
-pub fn router(state: AppState) -> Router<AppState> {
-    Router::new().route("/", get(ws_handler)).route(
-        "/command",
-        post(command_handler).route_layer(axum::middleware::from_fn_with_state(
-            state.clone(),
+pub fn router(state: AppState) -> OpenApiRouter<AppState> {
+    // `route_layer` only applies to routes added before it, so the websocket
+    // (which authenticates over the socket itself) is added afterwards.
+    OpenApiRouter::new()
+        .routes(routes!(command_handler))
+        .route_layer(axum::middleware::from_fn_with_state(
+            state,
             middleware::auth::auth,
-        )),
-    )
+        ))
+        .routes(routes!(ws_handler))
 }
 
-async fn ws_handler(State(state): State<AppState>, ws: WebSocketUpgrade) -> impl IntoResponse {
+/// Subscribe to playback updates
+///
+/// Upgrades to a websocket. The client must send its session token as the
+/// first text message within 10 seconds, otherwise the connection is closed.
+/// The server then sends a JSON `PlaybackInfo` message (or `null` when nothing
+/// is playing) whenever playback changes.
+#[utoipa::path(
+    get,
+    path = "/",
+    tag = "player",
+    responses((status = 101, description = "Switching to the websocket protocol")),
+)]
+async fn ws_handler(State(state): State<AppState>, ws: WebSocketUpgrade) -> Response {
     ws.on_upgrade(move |websocket| handle_websocket(state, websocket))
 }
 
@@ -113,6 +116,7 @@ async fn handle_websocket(state: AppState, mut websocket: WebSocket) {
             break;
         };
 
+        let playback_item = playback_item.map(PlaybackInfo::from);
         let message = match serde_json::to_string(&playback_item) {
             Ok(m) => m,
             Err(error) => {
@@ -130,16 +134,31 @@ async fn handle_websocket(state: AppState, mut websocket: WebSocket) {
     info!("websocket closing");
 }
 
+/// Send a command to the player
+#[utoipa::path(
+    post,
+    path = "/command",
+    tag = "player",
+    request_body = PlayerCommand,
+    responses(
+        (status = 200, description = "Command sent to the player", body = String),
+        (status = 400, description = "Playlist has no albums"),
+        (status = 401, description = "Missing or invalid session token"),
+        (status = 404, description = "Playlist not found"),
+        (status = 500, description = "Internal server error", body = String),
+    ),
+    security(("bearer" = [])),
+)]
 #[debug_handler]
 pub async fn command_handler(
     State(state): State<AppState>,
     Extension(mut current_user): Extension<User>,
-    Json(command): Json<Command>,
-) -> GroovesResult<impl IntoResponse> {
+    Json(command): Json<PlayerCommand>,
+) -> GroovesResult<&'static str> {
     let registry = &state.controller_registry;
 
     let player_command = match command {
-        Command::Play {
+        PlayerCommand::Play {
             playlist_id,
             album_index,
             song_index,
@@ -156,14 +175,14 @@ pub async fn command_handler(
                 return Err(GroovesError::InvalidRequest);
             }
 
-            PlayerCommand::Play {
+            ControllerCommand::Play {
                 playlist,
                 album_index,
                 song_index,
             }
         }
-        Command::NextAlbum => PlayerCommand::NextAlbum,
-        Command::PrevAlbum => PlayerCommand::PrevAlbum,
+        PlayerCommand::NextAlbum => ControllerCommand::NextAlbum,
+        PlayerCommand::PrevAlbum => ControllerCommand::PrevAlbum,
     };
 
     let Some(spotify_token) = current_user.token.take() else {

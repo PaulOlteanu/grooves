@@ -25,10 +25,10 @@ const PLAYBACK_TIMEOUT_DURATION: Duration = Duration::from_secs(10);
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct PlaybackInfo {
-    image_url: String,
-    song_name: String,
-    album_name: String,
-    artists: String,
+    pub image_url: String,
+    pub song_name: String,
+    pub album_name: String,
+    pub artists: String,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

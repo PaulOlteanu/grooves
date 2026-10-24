@@ -12,6 +12,7 @@ use tracing_subscriber::EnvFilter;
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
 
+mod api;
 mod error;
 mod middleware;
 mod routes;
@@ -65,7 +66,8 @@ async fn main() {
         controller_registry: ControllerRegistry::new(),
     });
 
-    let router = routes::router(state.clone()).with_state(state);
+    let (router, _openapi) = routes::router(state.clone()).split_for_parts();
+    let router = router.with_state(state);
 
     let port = std::env::var("GROOVES_PORT")
         .expect("GROOVES_PORT must be set")

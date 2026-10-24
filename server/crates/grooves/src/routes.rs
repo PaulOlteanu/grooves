@@ -1,16 +1,16 @@
 use std::sync::Arc;
 
-use axum::Router;
 use axum::extract::Request;
 use axum::http::Method;
 use axum::http::header::{AUTHORIZATION, CONTENT_TYPE};
 use axum::routing::get;
 use tower_http::cors::CorsLayer;
 use tower_http::trace::TraceLayer;
-use utoipa::openapi::OpenApi;
+use utoipa::openapi::security::{HttpAuthScheme, HttpBuilder, SecurityScheme};
+use utoipa::{Modify, OpenApi};
 use utoipa_axum::router::OpenApiRouter;
 
-use crate::AppState;
+use crate::{AppState, api};
 
 mod auth;
 mod backfill;
@@ -18,7 +18,28 @@ mod player;
 mod playlists;
 mod spotify;
 
-pub fn router(state: AppState) -> Router<AppState> {
+#[derive(OpenApi)]
+#[openapi(
+    modifiers(&BearerAuth),
+    // Only sent over the player websocket, so it isn't picked up from any handler
+    components(schemas(api::player::PlaybackInfo)),
+)]
+struct ApiDoc;
+
+/// Registers the `bearer` security scheme used by authenticated endpoints
+struct BearerAuth;
+
+impl Modify for BearerAuth {
+    fn modify(&self, openapi: &mut utoipa::openapi::OpenApi) {
+        let components = openapi.components.get_or_insert_with(Default::default);
+        components.add_security_scheme(
+            "bearer",
+            SecurityScheme::Http(HttpBuilder::new().scheme(HttpAuthScheme::Bearer).build()),
+        );
+    }
+}
+
+pub fn router(state: AppState) -> OpenApiRouter<AppState> {
     let frontend_url = std::env::var("FRONTEND_URL").unwrap();
 
     let allowed_urls = [
@@ -38,7 +59,7 @@ pub fn router(state: AppState) -> Router<AppState> {
         .allow_headers([AUTHORIZATION, CONTENT_TYPE])
         .allow_origin(allowed_urls);
 
-    Router::<AppState>::new()
+    OpenApiRouter::<AppState>::with_openapi(ApiDoc::openapi())
         .route("/", get(|| async { "Hello, World!" }))
         .nest("/auth", auth::router())
         .nest("/player", player::router(Arc::clone(&state)))

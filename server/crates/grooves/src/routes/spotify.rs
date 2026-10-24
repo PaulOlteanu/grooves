@@ -1,50 +1,51 @@
-use std::collections::HashMap;
-
 use anyhow::anyhow;
 use axum::extract::{Path, Query, State};
-use axum::response::IntoResponse;
-use axum::routing::get;
-use axum::{Extension, Json, Router};
+use axum::{Extension, Json};
 use axum_macros::debug_handler;
-use grooves_model::{Album, Song, User};
+use grooves_model::User;
 use itertools::Itertools;
 use rspotify::model::{AlbumId, SearchResult, SearchType};
 use rspotify::prelude::{BaseClient, Id};
-use serde::Serialize;
-use serde_json::json;
 use tracing::debug;
+use utoipa_axum::router::OpenApiRouter;
+use utoipa_axum::routes;
 
+use crate::api::playlist::{Album, Song};
+use crate::api::spotify::{AlbumSearchResult, SearchQuery, SearchResponse};
 use crate::error::{GroovesError, GroovesResult};
 use crate::util::spotify;
 use crate::{AppState, middleware};
 
-pub fn router(state: AppState) -> Router<AppState> {
-    Router::new()
-        .route("/search", get(search))
-        .route("/album/{album_id}", get(get_album))
+pub fn router(state: AppState) -> OpenApiRouter<AppState> {
+    OpenApiRouter::new()
+        .routes(routes!(search))
+        .routes(routes!(get_album))
         .route_layer(axum::middleware::from_fn_with_state(
             state,
             middleware::auth::auth,
         ))
 }
 
-#[derive(Debug, Serialize)]
-struct SearchResponse {
-    name: String,
-    spotify_id: String,
-    image_url: String,
-}
-
+/// Search Spotify for albums
+#[utoipa::path(
+    get,
+    path = "/search",
+    tag = "spotify",
+    params(SearchQuery),
+    responses(
+        (status = 200, description = "Matching albums", body = SearchResponse),
+        (status = 400, description = "Missing query"),
+        (status = 401, description = "Missing or invalid session token"),
+        (status = 500, description = "Internal server error", body = String),
+    ),
+    security(("bearer" = [])),
+)]
 #[debug_handler]
 async fn search(
     State(state): State<AppState>,
     Extension(current_user): Extension<User>,
-    Query(params): Query<HashMap<String, String>>,
-) -> GroovesResult<impl IntoResponse> {
-    let query = params
-        .get("q")
-        .ok_or(GroovesError::InternalError(anyhow!("Invalid query")))?;
-
+    Query(SearchQuery { q: query }): Query<SearchQuery>,
+) -> GroovesResult<Json<SearchResponse>> {
     let token = current_user.token.ok_or(GroovesError::Unauthorized)?;
 
     // TODO: Get this from the app state
@@ -52,7 +53,7 @@ async fn search(
 
     debug!(query, "searching spotify for albums");
     let SearchResult::Albums(albums) = client
-        .search(query, SearchType::Album, None, None, None, None)
+        .search(&query, SearchType::Album, None, None, None, None)
         .await?
     else {
         return Err(GroovesError::InternalError(anyhow!(
@@ -60,10 +61,10 @@ async fn search(
         )));
     };
 
-    let albums: Vec<SearchResponse> = albums
+    let albums: Vec<AlbumSearchResult> = albums
         .items
         .iter()
-        .map(|album| SearchResponse {
+        .map(|album| AlbumSearchResult {
             name: album.name.clone(),
             spotify_id: album.id.as_ref().unwrap().id().to_string(),
             image_url: get_min_image_url(&album.images).unwrap_or("").to_string(),
@@ -79,15 +80,28 @@ async fn search(
             .await?;
     }
 
-    Ok(Json(json!({"albums": albums})))
+    Ok(Json(SearchResponse { albums }))
 }
 
+/// Get an album and its tracks from Spotify
+#[utoipa::path(
+    get,
+    path = "/album/{album_id}",
+    tag = "spotify",
+    params(("album_id" = String, Path, description = "Spotify album ID")),
+    responses(
+        (status = 200, description = "The album", body = Album),
+        (status = 401, description = "Missing or invalid session token"),
+        (status = 500, description = "Internal server error", body = String),
+    ),
+    security(("bearer" = [])),
+)]
 #[debug_handler]
 async fn get_album(
     State(state): State<AppState>,
     Extension(current_user): Extension<User>,
     Path(album_id): Path<String>,
-) -> GroovesResult<impl IntoResponse> {
+) -> GroovesResult<Json<Album>> {
     let token = current_user.token.ok_or(GroovesError::Unauthorized)?;
 
     // TODO: Get this from the app state

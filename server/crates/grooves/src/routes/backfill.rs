@@ -2,35 +2,47 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::anyhow;
+use axum::Json;
 use axum::extract::{Path, State};
-use axum::response::IntoResponse;
-use axum::routing::post;
-use axum::{Json, Router};
 use axum_macros::debug_handler;
 use grooves_model::{Playlist, User};
 use rspotify::prelude::BaseClient;
-use serde::{Deserialize, Serialize};
 use tracing::info;
+use utoipa_axum::router::OpenApiRouter;
+use utoipa_axum::routes;
 
 use crate::AppState;
+use crate::api::backfill::BackfillRequest;
 use crate::error::{GroovesError, GroovesResult};
 use crate::util::spotify;
 
-pub fn router(_state: AppState) -> Router<AppState> {
-    Router::new().route("/{playlist_id}", post(backfill_playlist))
+pub fn router(_state: AppState) -> OpenApiRouter<AppState> {
+    OpenApiRouter::new().routes(routes!(backfill_playlist))
 }
 
-#[derive(Debug, Serialize, Deserialize)]
-struct BackfillRequest {
-    session_token: String,
-}
-
+/// Backfill album metadata for a playlist
+///
+/// Fetches each album's Spotify ID and full tracklist from Spotify. Requests
+/// are rate limited, so this can take a while for large playlists.
+#[utoipa::path(
+    post,
+    path = "/{playlist_id}",
+    tag = "backfill",
+    params(("playlist_id" = i32, Path)),
+    request_body = BackfillRequest,
+    responses(
+        (status = 200, description = "Playlist backfilled", body = String),
+        (status = 401, description = "Invalid session token"),
+        (status = 404, description = "Playlist not found"),
+        (status = 500, description = "Internal server error", body = String),
+    ),
+)]
 #[debug_handler]
 async fn backfill_playlist(
     State(state): State<AppState>,
     Path(playlist_id): Path<i32>,
     Json(payload): Json<BackfillRequest>,
-) -> GroovesResult<impl IntoResponse> {
+) -> GroovesResult<&'static str> {
     let user = get_user(Arc::clone(&state), &payload.session_token)
         .await
         .map_err(GroovesError::InternalError)?
@@ -44,7 +56,7 @@ async fn backfill_playlist(
         .await?;
 
     let Some(playlist) = playlist else {
-        return Ok("playlist not found");
+        return Err(GroovesError::NotFound);
     };
 
     let mut updated_playlist = playlist.clone();

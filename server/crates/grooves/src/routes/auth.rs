@@ -1,33 +1,41 @@
 use anyhow::{Context, anyhow};
+use axum::Json;
 use axum::extract::State;
-use axum::response::IntoResponse;
-use axum::routing::post;
-use axum::{Json, Router};
 use grooves_model::{Session, User};
 use rspotify::model::SubscriptionLevel;
 use rspotify::prelude::{BaseClient, Id, OAuthClient};
-use serde::Deserialize;
-use serde_json::json;
 use tracing::trace;
+use utoipa_axum::router::OpenApiRouter;
+use utoipa_axum::routes;
 
 use crate::AppState;
+use crate::api::auth::{LoginRequest, LoginResponse};
 use crate::error::{GroovesError, GroovesResult};
 use crate::util::generate_session_token;
 use crate::util::spotify::init_client;
 
-pub fn router() -> Router<AppState> {
-    Router::new().route("/", post(login).delete(logout))
+pub fn router() -> OpenApiRouter<AppState> {
+    OpenApiRouter::new().routes(routes!(login, logout))
 }
 
-#[derive(Deserialize)]
-struct AuthRequest {
-    pub code: String,
-}
-
+/// Log in with a Spotify authorization code
+///
+/// Exchanges the code for a Spotify token and creates a new session. The user
+/// must have Spotify Premium.
+#[utoipa::path(
+    post,
+    path = "/",
+    tag = "auth",
+    request_body = LoginRequest,
+    responses(
+        (status = 200, description = "Logged in", body = LoginResponse),
+        (status = 500, description = "Internal server error", body = String),
+    ),
+)]
 async fn login(
     State(state): State<AppState>,
-    Json(payload): Json<AuthRequest>,
-) -> GroovesResult<impl IntoResponse> {
+    Json(payload): Json<LoginRequest>,
+) -> GroovesResult<Json<LoginResponse>> {
     let mut client = init_client();
     client.oauth.redirect_uri = format!("{}/callback", std::env::var("FRONTEND_URL").unwrap());
 
@@ -95,10 +103,19 @@ async fn login(
             .fetch_one(&state.db_pool)
             .await?;
 
-    Ok(Json(json!({ "token": session.token })))
+    Ok(Json(LoginResponse {
+        token: session.token,
+    }))
 }
 
+/// Log out (not yet implemented)
+#[utoipa::path(
+    delete,
+    path = "/",
+    tag = "auth",
+    responses((status = 200, description = "Logged out", body = String)),
+)]
 // TODO: This
-async fn logout() -> impl IntoResponse {
+async fn logout() -> &'static str {
     "TODO"
 }
