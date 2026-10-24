@@ -1,5 +1,6 @@
-import axios, { AxiosInstance } from "axios";
-import { Album, ApiToken, Playlist, PlaylistSummary } from "./types";
+import createClient, { Client } from "openapi-fetch";
+import type { paths } from "./api/schema";
+import { ApiToken, Playlist, PlayerCommand } from "./types";
 
 export type ApiError = {
   message: string;
@@ -11,32 +12,31 @@ export function isApiError(x: unknown): x is ApiError {
 
 export type ApiResponse<T> = T | ApiError;
 
-export type AlbumSearchResult = {
-  name: string;
-  spotify_id: string;
-  image_url: string;
-};
+// Throw on non-2xx responses so callers (and react-query) see failed requests
+// as errors, like axios did
+function unwrap<T>({ data, response }: { data?: T; response: Response }): T {
+  if (!response.ok) {
+    throw new Error(
+      `${response.url} failed with ${response.status} ${response.statusText}`,
+    );
+  }
 
-export type SearchResults = {
-  albums: AlbumSearchResult[];
-};
+  return data as T;
+}
 
-export type PlayerCommand =
-  | {
-      type: "play";
-      playlist_id: number;
-      album_index?: number;
-      song_index?: number;
-    }
-  | { type: "next_album" }
-  | { type: "prev_album" };
+/** Exchange a Spotify authorization code for a session token */
+export async function login(code: string) {
+  const client = createClient<paths>({ baseUrl: import.meta.env.VITE_API_URL });
+  const { token } = unwrap(await client.POST("/auth", { body: { code } }));
+  return token;
+}
 
 export default class ApiClient {
-  axiosClient: AxiosInstance;
+  client: Client<paths>;
 
   constructor(token: ApiToken) {
-    this.axiosClient = axios.create({
-      baseURL: import.meta.env.VITE_API_URL,
+    this.client = createClient<paths>({
+      baseUrl: import.meta.env.VITE_API_URL,
       headers: {
         Authorization: `Bearer ${token}`,
       },
@@ -44,58 +44,63 @@ export default class ApiClient {
   }
 
   async getPlaylists() {
-    const { data } =
-      await this.axiosClient.get<PlaylistSummary[]>("/playlists");
-    return data;
+    return unwrap(await this.client.GET("/playlists"));
   }
 
   // TODO: Make this take a playlist
   async createPlaylist(name: string) {
-    const { data } = await this.axiosClient.post<Playlist>("/playlists", {
-      name,
-      albums: [],
-    });
-
-    return data;
+    return unwrap(
+      await this.client.POST("/playlists", { body: { name, albums: [] } }),
+    );
   }
 
   async getPlaylist(playlistId: number) {
-    const { data } = await this.axiosClient.get<Playlist>(
-      `/playlists/${playlistId}`,
+    return unwrap(
+      await this.client.GET("/playlists/{playlist_id}", {
+        params: { path: { playlist_id: playlistId } },
+      }),
     );
-    return data;
   }
 
   async updatePlaylist(playlist: Playlist) {
-    const { data } = await this.axiosClient.put<Playlist>(
-      `/playlists/${playlist.id}`,
-      playlist,
+    return unwrap(
+      await this.client.PUT("/playlists/{playlist_id}", {
+        params: { path: { playlist_id: playlist.id } },
+        body: playlist,
+      }),
     );
-
-    return data;
   }
 
   async deletePlaylist(playlistId: number) {
-    return this.axiosClient.delete(`/playlists/${playlistId}`, {});
+    unwrap(
+      await this.client.DELETE("/playlists/{playlist_id}", {
+        params: { path: { playlist_id: playlistId } },
+      }),
+    );
   }
 
   async search(query: string) {
-    const { data } = await this.axiosClient.get<SearchResults>(
-      `/spotify/search?q=${query}`,
+    return unwrap(
+      await this.client.GET("/spotify/search", {
+        params: { query: { q: query } },
+      }),
     );
-
-    return data;
   }
 
   async getAlbum(albumId: string) {
-    const { data } = await this.axiosClient.get<Album>(
-      `/spotify/album/${albumId}`,
+    return unwrap(
+      await this.client.GET("/spotify/album/{album_id}", {
+        params: { path: { album_id: albumId } },
+      }),
     );
-
-    return data;
   }
 
   async sendPlayerCommand(command: PlayerCommand) {
-    await this.axiosClient.post("/player/command", command);
+    unwrap(
+      await this.client.POST("/player/command", {
+        body: command,
+        parseAs: "text",
+      }),
+    );
   }
 }

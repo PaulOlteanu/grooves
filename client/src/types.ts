@@ -1,27 +1,13 @@
+import type { components } from "./api/schema";
+
+type Schemas = components["schemas"];
+
 export type ApiToken = string;
 
-export type Song = {
-  name: string;
-  artists: string;
-  spotify_id: string;
-};
-
-export type Album = {
-  name: string;
-  image_url: string;
-  artists: string;
-  spotify_id: string;
-  original_songs: string[];
-  songs: Song[];
-};
-
-export type Playlist = {
-  name: string;
-  albums: Album[];
-  id: number;
-};
-
-export type PlaylistSummary = {
-  id: number;
-  name: string;
-};
+export type Song = Schemas["Song"];
+export type Album = Schemas["Album"];
+export type Playlist = Schemas["Playlist"];
+export type PlaylistSummary = Schemas["PlaylistSummary"];
+export type SearchResults = Schemas["SearchResponse"];
+export type PlayerCommand = Schemas["PlayerCommand"];
+export type PlaybackInfo = Schemas["PlaybackInfo"];

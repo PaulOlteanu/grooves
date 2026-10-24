@@ -5,6 +5,7 @@ import {
   VinylRecord,
 } from "@phosphor-icons/react";
 import { useAuth } from "../../contexts/auth";
+import type { PlaybackInfo } from "../../types";
 
 function PlaybackControls() {
   const { apiClient } = useAuth();
@@ -30,13 +31,6 @@ function PlaybackControls() {
     </div>
   );
 }
-
-type PlaybackInfo = {
-  album_name: string;
-  artists: string;
-  image_url: string;
-  song_name: string;
-};
 
 function isPlaybackInfo(val: unknown): val is PlaybackInfo {
   const v = val as PlaybackInfo;

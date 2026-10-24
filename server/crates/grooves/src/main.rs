@@ -1,5 +1,4 @@
 use std::net::SocketAddr;
-use std::str::FromStr;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -47,8 +46,14 @@ async fn main() {
 
     info!(?config, "loaded config");
 
-    let connection_options = SqliteConnectOptions::from_str(&config.database_url)
-        .expect("invalid database url")
+    if let Some(database_dir) = config.database_path.parent() {
+        tokio::fs::create_dir_all(database_dir)
+            .await
+            .expect("failed to create database directory");
+    }
+
+    let connection_options = SqliteConnectOptions::new()
+        .filename(&config.database_path)
         .create_if_missing(true)
         .journal_mode(SqliteJournalMode::Wal)
         .busy_timeout(Duration::from_secs(5))

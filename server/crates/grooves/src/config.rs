@@ -1,4 +1,5 @@
 use std::fmt;
+use std::path::PathBuf;
 
 use figment::Figment;
 use figment::providers::Env;
@@ -6,7 +7,7 @@ use serde::Deserialize;
 
 const ENV_KEYS: &[(&str, &str)] = &[
     ("GROOVES_PORT", "port"),
-    ("DATABASE_URL", "database_url"),
+    ("DATABASE_PATH", "database_path"),
     ("FRONTEND_URL", "frontend_url"),
     ("RSPOTIFY_CLIENT_ID", "spotify.client_id"),
     ("RSPOTIFY_CLIENT_SECRET", "spotify.client_secret"),
@@ -15,7 +16,7 @@ const ENV_KEYS: &[(&str, &str)] = &[
 #[derive(Debug, Deserialize)]
 pub struct Config {
     pub port: u16,
-    pub database_url: String,
+    pub database_path: PathBuf,
     pub frontend_url: String,
     pub spotify: SpotifyConfig,
 }

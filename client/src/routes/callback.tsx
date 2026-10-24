@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { login } from "../api";
 import { useAuth } from "../contexts/auth";
 
 enum LoginState {
@@ -37,31 +38,13 @@ export default function LoginCallback() {
           return;
         }
 
-        const apiResponse = await fetch(
-          import.meta.env.VITE_API_URL + "/auth",
-          {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify({ code }),
-          },
-        );
+        const apiToken = await login(code);
 
-        if (apiResponse.status !== 200) {
-          failLogin();
-          return;
-        }
+        localStorage.setItem("apiToken", apiToken);
+        setToken(apiToken);
+        setLoginState(LoginState.Succeeded);
 
-        const apiData = (await apiResponse.json()) as { token?: string };
-        const apiToken = apiData.token;
-        if (apiToken) {
-          localStorage.setItem("apiToken", apiToken);
-          setToken(apiToken);
-          setLoginState(LoginState.Succeeded);
-
-          void navigate("/");
-        }
+        void navigate("/");
       } catch {
         failLogin();
       }

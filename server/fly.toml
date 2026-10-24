@@ -12,6 +12,7 @@ primary_region = "yyz"
 
 [env]
   RUST_LOG="INFO"
+  DATABASE_PATH="/data/grooves.db"
   FRONTEND_URL="https://grooves.paulolteanu.ca"
   GROOVES_PORT="4000"
   RSPOTIFY_CLIENT_ID="1ef695e7fecc4086a26b8cd329e477dc"
@@ -26,21 +27,3 @@ primary_region = "yyz"
     type = "connections"
     soft_limit = 75
     hard_limit = 100
-
-# [[services]]
-#   internal_port = 4000
-#   processes = ["app"]
-#   protocol = "tcp"
-#   [services.concurrency]
-#     hard_limit = 100
-#     soft_limit = 75
-#     type = "connections"
-
-#   [[services.ports]]
-#     force_https = true
-#     handlers = ["http"]
-#     port = 80
-
-#   [[services.ports]]
-#     handlers = ["tls", "http"]
-#     port = 443

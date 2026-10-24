@@ -1,8 +1,7 @@
 import _ from "lodash";
 import { Plus } from "@phosphor-icons/react";
 import { useRef, useState } from "react";
-import { SearchResults } from "../api";
-import { Album } from "../types";
+import { Album, SearchResults } from "../types";
 import { useAuth } from "../contexts/auth";
 
 function SearchResult({
