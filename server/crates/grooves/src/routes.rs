@@ -6,7 +6,8 @@ use axum::http::Method;
 use axum::http::header::{AUTHORIZATION, CONTENT_TYPE};
 use axum::routing::get;
 use tower_http::cors::CorsLayer;
-use tower_http::trace::TraceLayer;
+use tower_http::trace::{DefaultOnFailure, DefaultOnResponse, TraceLayer};
+use tracing::Level;
 use utoipa::openapi::security::{HttpAuthScheme, HttpBuilder, SecurityScheme};
 use utoipa::{Modify, OpenApi};
 use utoipa_axum::router::OpenApiRouter;
@@ -71,7 +72,11 @@ pub fn router(state: AppState) -> Router<AppState> {
     let allowed_urls = [
         "http://localhost:5173".parse().unwrap(),
         "http://127.0.0.1:5173".parse().unwrap(),
-        state.config.frontend_url.parse().unwrap(),
+        state
+            .config
+            .frontend_url
+            .parse()
+            .expect("FRONTEND_URL is validated in Config::load"),
     ];
 
     let cors = CorsLayer::new()
@@ -85,14 +90,18 @@ pub fn router(state: AppState) -> Router<AppState> {
         .allow_headers([AUTHORIZATION, CONTENT_TYPE])
         .allow_origin(allowed_urls);
 
-    router.layer(cors).layer(
-        TraceLayer::new_for_http().make_span_with(|request: &Request| {
+    let trace = TraceLayer::new_for_http()
+        .make_span_with(|request: &Request| {
             tracing::info_span!(
                 "request",
                 method = %request.method(),
                 path = %request.uri().path(),
                 user_id = tracing::field::Empty,
             )
-        }),
-    )
+        })
+        // One line per request with its status and latency
+        .on_response(DefaultOnResponse::new().level(Level::INFO))
+        .on_failure(DefaultOnFailure::new().level(Level::WARN));
+
+    router.layer(cors).layer(trace)
 }

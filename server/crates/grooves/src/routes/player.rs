@@ -3,6 +3,7 @@ use std::time::Duration;
 use anyhow::anyhow;
 use axum::extract::ws::{Message, WebSocket};
 use axum::extract::{State, WebSocketUpgrade};
+use axum::http::StatusCode;
 use axum::response::Response;
 use axum::{Extension, Json};
 use axum_macros::debug_handler;
@@ -17,6 +18,7 @@ use utoipa_axum::routes;
 use uuid::Uuid;
 
 use crate::AppState;
+use crate::api::error::ErrorResponse;
 use crate::api::player::{PlaybackInfo, PlayerCommand};
 use crate::error::{GroovesError, GroovesResult};
 use crate::middleware::auth::get_user_from_auth_token;
@@ -44,6 +46,8 @@ pub fn public_routes() -> OpenApiRouter<AppState> {
     tag = "player",
     responses((status = 101, description = "Switching to the websocket protocol")),
 )]
+#[debug_handler]
+#[tracing::instrument(skip_all)]
 async fn ws_handler(State(state): State<AppState>, ws: WebSocketUpgrade) -> Response {
     ws.on_upgrade(move |websocket| handle_websocket(state, websocket))
 }
@@ -52,7 +56,7 @@ async fn wait_for_auth(state: &AppState, websocket: &mut WebSocket) -> Option<Us
     loop {
         match websocket.recv().await {
             Some(Ok(Message::Text(token))) => {
-                return get_user_from_auth_token(state.clone(), &token)
+                return get_user_from_auth_token(&state.db_pool, &token)
                     .await
                     .ok()
                     .flatten();
@@ -79,6 +83,7 @@ async fn handle_websocket(state: AppState, mut websocket: WebSocket) {
     };
 
     tracing::Span::current().record("user_id", user.id);
+    info!("websocket authenticated");
 
     let Some(spotify_token) = user.token.take() else {
         return;
@@ -138,20 +143,21 @@ async fn handle_websocket(state: AppState, mut websocket: WebSocket) {
     tag = "player",
     request_body = PlayerCommand,
     responses(
-        (status = 200, description = "Command sent to the player", body = String),
-        (status = 400, description = "Playlist has no albums"),
-        (status = 401, description = "Missing or invalid session token"),
-        (status = 404, description = "Playlist not found"),
-        (status = 500, description = "Internal server error", body = String),
+        (status = 202, description = "Command sent to the player"),
+        (status = 400, description = "Playlist has no albums, or album index is out of range", body = ErrorResponse),
+        (status = 401, description = "Missing or invalid session token", body = ErrorResponse),
+        (status = 404, description = "Playlist not found", body = ErrorResponse),
+        (status = 500, description = "Internal server error", body = ErrorResponse),
     ),
     security(("bearer" = [])),
 )]
 #[debug_handler]
+#[tracing::instrument(skip_all, fields(command = ?command))]
 pub async fn command_handler(
     State(state): State<AppState>,
     Extension(mut current_user): Extension<User>,
     Json(command): Json<PlayerCommand>,
-) -> GroovesResult<&'static str> {
+) -> GroovesResult<StatusCode> {
     let registry = &state.controller_registry;
 
     let player_command = match command {
@@ -169,7 +175,15 @@ pub async fn command_handler(
                     .ok_or(GroovesError::NotFound)?;
 
             if playlist.albums.is_empty() {
-                return Err(GroovesError::InvalidRequest);
+                return Err(GroovesError::InvalidRequest(
+                    "playlist has no albums".to_owned(),
+                ));
+            }
+
+            if album_index.is_some_and(|index| index >= playlist.albums.len()) {
+                return Err(GroovesError::InvalidRequest(
+                    "album index out of range".to_owned(),
+                ));
             }
 
             ControllerCommand::Play {
@@ -189,7 +203,11 @@ pub async fn command_handler(
     let controller_handle = registry.get_or_create_controller(current_user.id, make_connector);
 
     match controller_handle.send_command(player_command) {
-        Ok(_) => Ok("sent command"),
+        Ok(_) => {
+            info!("sent command to player");
+
+            Ok(StatusCode::ACCEPTED)
+        }
         Err(error) => {
             warn!(%error, "failed to send command to controller");
 

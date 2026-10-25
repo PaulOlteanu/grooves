@@ -1,16 +1,17 @@
 use anyhow::{Context, anyhow};
 use axum::Json;
 use axum::extract::State;
-use axum::http::HeaderMap;
+use axum::http::{HeaderMap, StatusCode};
+use axum_macros::debug_handler;
 use grooves_model::User;
-use rspotify::model::SubscriptionLevel;
 use rspotify::prelude::{BaseClient, Id, OAuthClient};
-use tracing::trace;
+use tracing::{info, trace};
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
 use crate::AppState;
 use crate::api::auth::{LoginRequest, LoginResponse};
+use crate::api::error::ErrorResponse;
 use crate::error::{GroovesError, GroovesResult};
 use crate::middleware::auth::bearer_token;
 use crate::util::{generate_session_token, hash_session_token};
@@ -30,9 +31,13 @@ pub fn routes() -> OpenApiRouter<AppState> {
     request_body = LoginRequest,
     responses(
         (status = 200, description = "Logged in", body = LoginResponse),
-        (status = 500, description = "Internal server error", body = String),
+        (status = 400, description = "Invalid authorization code", body = ErrorResponse),
+        (status = 403, description = "The user doesn't have Spotify Premium", body = ErrorResponse),
+        (status = 500, description = "Internal server error", body = ErrorResponse),
     ),
 )]
+#[debug_handler]
+#[tracing::instrument(skip_all, fields(user_id = tracing::field::Empty))]
 async fn login(
     State(state): State<AppState>,
     Json(payload): Json<LoginRequest>,
@@ -47,6 +52,13 @@ async fn login(
                     let status = response.status();
                     let body = response.text().await.unwrap_or_default();
                     tracing::error!(%status, %body, "spotify rejected token request");
+
+                    // Spotify responds with a 400 for invalid or expired codes
+                    if status.is_client_error() {
+                        return Err(GroovesError::InvalidRequest(
+                            "invalid authorization code".to_owned(),
+                        ));
+                    }
                 }
                 other => tracing::error!(error = ?other, "spotify token request failed"),
             },
@@ -59,11 +71,6 @@ async fn login(
 
     trace!("getting current user");
     let user = client.current_user().await.context("failed to get user")?;
-
-    // TODO: This should be a different error
-    if !matches!(user.product, Some(SubscriptionLevel::Premium)) {
-        return Err(GroovesError::InternalError(anyhow!("Must be premium user")));
-    }
 
     let token = {
         let token = client.get_token();
@@ -85,13 +92,13 @@ async fn login(
 
     let session_token = generate_session_token();
 
-    tracing::info!("created session");
-
     sqlx::query(r#"INSERT INTO sessions (user_id, token_hash) VALUES (?, ?)"#)
         .bind(user.id)
         .bind(hash_session_token(&session_token))
         .execute(&state.db_pool)
         .await?;
+
+    info!("logged in, created session");
 
     Ok(Json(LoginResponse {
         token: session_token,
@@ -104,12 +111,15 @@ async fn login(
     path = "/",
     tag = "auth",
     responses(
-        (status = 200, description = "Logged out"),
-        (status = 401, description = "Missing session token"),
+        (status = 204, description = "Logged out"),
+        (status = 401, description = "Missing session token", body = ErrorResponse),
+        (status = 500, description = "Internal server error", body = ErrorResponse),
     ),
     security(("bearer" = [])),
 )]
-async fn logout(State(state): State<AppState>, headers: HeaderMap) -> GroovesResult<()> {
+#[debug_handler]
+#[tracing::instrument(skip_all)]
+async fn logout(State(state): State<AppState>, headers: HeaderMap) -> GroovesResult<StatusCode> {
     let auth_token = bearer_token(&headers)?;
 
     sqlx::query(r#"DELETE FROM sessions WHERE token_hash=?"#)
@@ -117,5 +127,7 @@ async fn logout(State(state): State<AppState>, headers: HeaderMap) -> GroovesRes
         .execute(&state.db_pool)
         .await?;
 
-    Ok(())
+    info!("logged out");
+
+    Ok(StatusCode::NO_CONTENT)
 }

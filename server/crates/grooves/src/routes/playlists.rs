@@ -5,10 +5,12 @@ use axum::http::StatusCode;
 use axum::{Extension, Json};
 use axum_macros::debug_handler;
 use grooves_model::User;
+use tracing::info;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
 use crate::AppState;
+use crate::api::error::ErrorResponse;
 use crate::api::playlist::{Playlist, PlaylistRequest, PlaylistSummary};
 use crate::error::{GroovesError, GroovesResult};
 
@@ -18,8 +20,13 @@ pub fn authed_routes() -> OpenApiRouter<AppState> {
         .routes(routes!(get_playlist, update_playlist, delete_playlist))
 }
 
+/// Converts albums into their model form, dropping any albums with no songs
 fn into_model_albums(albums: Vec<crate::api::playlist::Album>) -> Vec<grooves_model::Album> {
-    albums.into_iter().map(grooves_model::Album::from).collect()
+    albums
+        .into_iter()
+        .filter(|album| !album.songs.is_empty())
+        .map(grooves_model::Album::from)
+        .collect()
 }
 
 /// A playlist can contain each album only once, and each album each song only once
@@ -27,16 +34,22 @@ fn validate_albums(albums: &[crate::api::playlist::Album]) -> GroovesResult<()> 
     let mut album_ids = HashSet::new();
     for album in albums {
         if !album_ids.insert(&album.spotify_id) {
-            return Err(GroovesError::InvalidRequest);
+            return Err(GroovesError::InvalidRequest(format!(
+                "album {} appears more than once",
+                album.spotify_id
+            )));
         }
 
         let mut song_ids = HashSet::new();
-        if !album
+        if let Some(song) = album
             .songs
             .iter()
-            .all(|song| song_ids.insert(&song.spotify_id))
+            .find(|song| !song_ids.insert(&song.spotify_id))
         {
-            return Err(GroovesError::InvalidRequest);
+            return Err(GroovesError::InvalidRequest(format!(
+                "song {} appears more than once in album {}",
+                song.spotify_id, album.spotify_id
+            )));
         }
     }
 
@@ -50,11 +63,13 @@ fn validate_albums(albums: &[crate::api::playlist::Album]) -> GroovesResult<()> 
     tag = "playlists",
     responses(
         (status = 200, description = "The user's playlists", body = Vec<PlaylistSummary>),
-        (status = 401, description = "Missing or invalid session token"),
-        (status = 500, description = "Internal server error", body = String),
+        (status = 401, description = "Missing or invalid session token", body = ErrorResponse),
+        (status = 500, description = "Internal server error", body = ErrorResponse),
     ),
     security(("bearer" = [])),
 )]
+#[debug_handler]
+#[tracing::instrument(skip_all)]
 async fn get_playlists(
     State(state): State<AppState>,
     Extension(current_user): Extension<User>,
@@ -75,19 +90,23 @@ async fn get_playlists(
     tag = "playlists",
     request_body = PlaylistRequest,
     responses(
-        (status = 200, description = "The playlist", body = Playlist),
-        (status = 400, description = "The same album appears twice, or the same song twice in an album"),
-        (status = 401, description = "Missing or invalid session token"),
-        (status = 500, description = "Internal server error", body = String),
+        (status = 201, description = "The created playlist", body = Playlist),
+        (status = 400, description = "The same album appears twice, or the same song twice in an album", body = ErrorResponse),
+        (status = 401, description = "Missing or invalid session token", body = ErrorResponse),
+        (status = 500, description = "Internal server error", body = ErrorResponse),
     ),
     security(("bearer" = [])),
 )]
 #[debug_handler]
+#[tracing::instrument(
+    skip_all,
+    fields(playlist_id = tracing::field::Empty, playlist_name = %payload.name)
+)]
 async fn create_playlist(
     State(state): State<AppState>,
     Extension(current_user): Extension<User>,
     Json(payload): Json<PlaylistRequest>,
-) -> GroovesResult<Json<Playlist>> {
+) -> GroovesResult<(StatusCode, Json<Playlist>)> {
     validate_albums(&payload.albums)?;
 
     let playlist: grooves_model::Playlist = sqlx::query_as(
@@ -99,11 +118,10 @@ async fn create_playlist(
     .fetch_one(&state.db_pool)
     .await?;
 
-    tracing::Span::current()
-        .record("playlist_id", playlist.id)
-        .record("playlist_name", playlist.name.as_str());
+    tracing::Span::current().record("playlist_id", playlist.id);
+    info!("created playlist");
 
-    Ok(Json(playlist.into()))
+    Ok((StatusCode::CREATED, Json(playlist.into())))
 }
 
 /// Get a playlist
@@ -114,19 +132,19 @@ async fn create_playlist(
     params(("playlist_id" = i32, Path)),
     responses(
         (status = 200, description = "The playlist", body = Playlist),
-        (status = 401, description = "Missing or invalid session token"),
-        (status = 404, description = "Playlist not found"),
-        (status = 500, description = "Internal server error", body = String),
+        (status = 401, description = "Missing or invalid session token", body = ErrorResponse),
+        (status = 404, description = "Playlist not found", body = ErrorResponse),
+        (status = 500, description = "Internal server error", body = ErrorResponse),
     ),
     security(("bearer" = [])),
 )]
+#[debug_handler]
+#[tracing::instrument(skip_all, fields(playlist_id = playlist_id))]
 async fn get_playlist(
     State(state): State<AppState>,
     Extension(current_user): Extension<User>,
     Path(playlist_id): Path<i32>,
 ) -> GroovesResult<Json<Playlist>> {
-    tracing::Span::current().record("playlist_id", playlist_id);
-
     let playlist: grooves_model::Playlist =
         sqlx::query_as("SELECT * FROM playlists WHERE id = ? AND user_id = ?")
             .bind(playlist_id)
@@ -146,22 +164,22 @@ async fn get_playlist(
     params(("playlist_id" = i32, Path)),
     request_body = PlaylistRequest,
     responses(
-        (status = 200, description = "The playlist", body = Playlist),
-        (status = 400, description = "The same album appears twice, or the same song twice in an album"),
-        (status = 401, description = "Missing or invalid session token"),
-        (status = 404, description = "Playlist not found"),
-        (status = 500, description = "Internal server error", body = String),
+        (status = 200, description = "The updated playlist", body = Playlist),
+        (status = 400, description = "The same album appears twice, or the same song twice in an album", body = ErrorResponse),
+        (status = 401, description = "Missing or invalid session token", body = ErrorResponse),
+        (status = 404, description = "Playlist not found", body = ErrorResponse),
+        (status = 500, description = "Internal server error", body = ErrorResponse),
     ),
     security(("bearer" = [])),
 )]
+#[debug_handler]
+#[tracing::instrument(skip_all, fields(playlist_id = playlist_id, playlist_name = %payload.name))]
 async fn update_playlist(
     State(state): State<AppState>,
     Extension(current_user): Extension<User>,
     Path(playlist_id): Path<i32>,
     Json(payload): Json<PlaylistRequest>,
 ) -> GroovesResult<Json<Playlist>> {
-    tracing::Span::current().record("playlist_id", playlist_id);
-
     validate_albums(&payload.albums)?;
 
     let playlist: grooves_model::Playlist = sqlx::query_as(
@@ -178,6 +196,8 @@ async fn update_playlist(
     .await?
     .ok_or(GroovesError::NotFound)?;
 
+    info!("updated playlist");
+
     Ok(Json(playlist.into()))
 }
 
@@ -188,20 +208,20 @@ async fn update_playlist(
     tag = "playlists",
     params(("playlist_id" = i32, Path)),
     responses(
-        (status = 200, description = "Playlist deleted"),
-        (status = 401, description = "Missing or invalid session token"),
-        (status = 404, description = "Playlist not found"),
-        (status = 500, description = "Internal server error", body = String),
+        (status = 204, description = "Playlist deleted"),
+        (status = 401, description = "Missing or invalid session token", body = ErrorResponse),
+        (status = 404, description = "Playlist not found", body = ErrorResponse),
+        (status = 500, description = "Internal server error", body = ErrorResponse),
     ),
     security(("bearer" = [])),
 )]
+#[debug_handler]
+#[tracing::instrument(skip_all, fields(playlist_id = playlist_id))]
 async fn delete_playlist(
     State(state): State<AppState>,
     Extension(current_user): Extension<User>,
     Path(playlist_id): Path<i32>,
 ) -> GroovesResult<StatusCode> {
-    tracing::Span::current().record("playlist_id", playlist_id);
-
     let res = sqlx::query("DELETE FROM playlists WHERE id = ? AND user_id = ?")
         .bind(playlist_id)
         .bind(current_user.id)
@@ -209,8 +229,10 @@ async fn delete_playlist(
         .await?;
 
     if res.rows_affected() == 0 {
-        Err(GroovesError::NotFound)
-    } else {
-        Ok(StatusCode::OK)
+        return Err(GroovesError::NotFound);
     }
+
+    info!("deleted playlist");
+
+    Ok(StatusCode::NO_CONTENT)
 }

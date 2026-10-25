@@ -1,5 +1,7 @@
 use std::path::PathBuf;
 
+use anyhow::Context;
+use axum::http::HeaderValue;
 use derive_more::Debug;
 use figment::Figment;
 use figment::providers::Env;
@@ -30,7 +32,15 @@ pub struct SpotifyConfig {
 
 impl Config {
     pub fn load() -> anyhow::Result<Self> {
-        Ok(Self::figment().extract()?)
+        let mut config: Self = Self::figment().extract()?;
+
+        // Browsers send the origin without a trailing slash, and the Spotify redirect URI is
+        // built by appending to this
+        config.frontend_url = config.frontend_url.trim_end_matches('/').to_owned();
+        HeaderValue::from_str(&config.frontend_url)
+            .context("FRONTEND_URL is not a valid origin")?;
+
+        Ok(config)
     }
 
     fn figment() -> Figment {

@@ -3,6 +3,7 @@ use axum::http::HeaderMap;
 use axum::middleware::Next;
 use axum::response::Response;
 use grooves_model::User;
+use sqlx::SqlitePool;
 use tracing::warn;
 
 use crate::AppState;
@@ -16,7 +17,7 @@ pub async fn auth(
 ) -> GroovesResult<Response> {
     let auth_token = bearer_token(req.headers())?;
 
-    let user = get_user_from_auth_token(state, auth_token)
+    let user = get_user_from_auth_token(&state.db_pool, auth_token)
         .await
         .map_err(GroovesError::InternalError)?
         .ok_or(GroovesError::Unauthorized)?;
@@ -46,12 +47,12 @@ pub fn bearer_token(headers: &HeaderMap) -> GroovesResult<&str> {
 }
 
 pub async fn get_user_from_auth_token(
-    state: AppState,
+    db_pool: &SqlitePool,
     token: &str,
 ) -> anyhow::Result<Option<User>> {
     let user: Option<User> = sqlx::query_as(r#"SELECT users.* FROM sessions JOIN users ON sessions.user_id = users.id WHERE sessions.token_hash=?"#)
         .bind(hash_session_token(token))
-        .fetch_optional(&state.db_pool)
+        .fetch_optional(db_pool)
         .await?;
 
     Ok(user)

@@ -11,7 +11,7 @@ primary_region = "yyz"
   build-target = "runner"
 
 [env]
-  RUST_LOG="INFO"
+  RUST_LOG="info,rspotify_http=warn,rspotify=warn"
   DATABASE_PATH="/data/grooves.db"
   FRONTEND_URL="https://grooves.paulolteanu.ca"
   GROOVES_PORT="4000"

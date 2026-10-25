@@ -1,11 +1,9 @@
-use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
-
 use tokio::sync::{mpsc, watch};
 use tokio_stream::wrappers::WatchStream;
 
 use crate::connector::Connector;
 use crate::controller::{Command, Controller, PlaybackInfo};
+use crate::registry::ControllerRegistry;
 
 #[derive(Clone)]
 pub struct ControllerHandle {
@@ -17,7 +15,7 @@ impl ControllerHandle {
     pub fn new(
         user_id: i32,
         connector: Box<dyn Connector>,
-        controllers: Arc<Mutex<HashMap<i32, ControllerHandle>>>,
+        registry: ControllerRegistry,
     ) -> Self {
         let (command_sender, command_receiver) = mpsc::unbounded_channel();
         let (playback_sender, playback_receiver) = watch::channel(None);
@@ -25,7 +23,7 @@ impl ControllerHandle {
         let controller = Controller::new(
             user_id,
             connector,
-            controllers,
+            registry,
             playback_sender,
             command_receiver,
         );

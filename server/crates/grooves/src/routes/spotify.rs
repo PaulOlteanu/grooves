@@ -11,9 +11,10 @@ use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
 use crate::AppState;
+use crate::api::error::ErrorResponse;
 use crate::api::playlist::{Album, Song};
 use crate::api::spotify::{AlbumSearchResult, SearchQuery, SearchResponse};
-use crate::error::{GroovesError, GroovesResult};
+use crate::error::{GroovesError, GroovesResult, spotify_status};
 
 pub fn authed_routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
@@ -30,12 +31,13 @@ pub fn authed_routes() -> OpenApiRouter<AppState> {
     responses(
         (status = 200, description = "Matching albums", body = SearchResponse),
         (status = 400, description = "Missing query"),
-        (status = 401, description = "Missing or invalid session token"),
-        (status = 500, description = "Internal server error", body = String),
+        (status = 401, description = "Missing or invalid session token", body = ErrorResponse),
+        (status = 500, description = "Internal server error", body = ErrorResponse),
     ),
     security(("bearer" = [])),
 )]
 #[debug_handler]
+#[tracing::instrument(skip_all, fields(query = %query))]
 async fn search(
     State(state): State<AppState>,
     Extension(current_user): Extension<User>,
@@ -55,13 +57,16 @@ async fn search(
         )));
     };
 
+    // Albums without an ID can't be added to a playlist, so skip them
     let albums: Vec<AlbumSearchResult> = albums
         .items
         .iter()
-        .map(|album| AlbumSearchResult {
-            name: album.name.clone(),
-            spotify_id: album.id.as_ref().unwrap().id().to_string(),
-            image_url: get_min_image_url(&album.images).unwrap_or("").to_string(),
+        .filter_map(|album| {
+            Some(AlbumSearchResult {
+                name: album.name.clone(),
+                spotify_id: album.id.as_ref()?.id().to_owned(),
+                image_url: get_min_image_url(&album.images).unwrap_or("").to_owned(),
+            })
         })
         .collect();
 
@@ -91,37 +96,53 @@ async fn search(
     params(("album_id" = String, Path, description = "Spotify album ID")),
     responses(
         (status = 200, description = "The album", body = Album),
-        (status = 401, description = "Missing or invalid session token"),
-        (status = 500, description = "Internal server error", body = String),
+        (status = 400, description = "Invalid album ID", body = ErrorResponse),
+        (status = 401, description = "Missing or invalid session token", body = ErrorResponse),
+        (status = 404, description = "Album not found", body = ErrorResponse),
+        (status = 500, description = "Internal server error", body = ErrorResponse),
     ),
     security(("bearer" = [])),
 )]
 #[debug_handler]
+#[tracing::instrument(skip_all, fields(album_id = %album_id))]
 async fn get_album(
     State(state): State<AppState>,
     Extension(current_user): Extension<User>,
     Path(album_id): Path<String>,
 ) -> GroovesResult<Json<Album>> {
+    let album_id = AlbumId::from_id(album_id)
+        .map_err(|_| GroovesError::InvalidRequest("invalid album ID".to_owned()))?;
+
     let token = current_user.token.ok_or(GroovesError::Unauthorized)?;
 
     let client = state.spotify.with_token(token.clone().into());
 
-    debug!(album_id, "getting album from spotify");
-    let album = client.album(AlbumId::from_id(album_id)?, None).await?;
+    debug!(%album_id, "getting album from spotify");
+    let album =
+        client
+            .album(album_id, None)
+            .await
+            .map_err(|error| match spotify_status(&error) {
+                // Spotify uses 400 for IDs that are well-formed but don't exist
+                Some(400) => GroovesError::InvalidRequest("invalid album ID".to_owned()),
+                Some(404) => GroovesError::NotFound,
+                _ => error.into(),
+            })?;
     let image_url = get_max_image_url(&album.images).unwrap_or("");
 
+    // Tracks without an ID (e.g. local files) can't be played, so skip them
     let songs: Vec<Song> = album
         .tracks
         .items
         .iter()
-        .map(|s| {
+        .filter_map(|s| {
             let artists = s.artists.iter().map(|a| &a.name).join(", ");
 
-            Song {
+            Some(Song {
                 name: s.name.clone(),
                 artists,
-                spotify_id: s.id.as_ref().unwrap().clone().into(),
-            }
+                spotify_id: s.id.clone()?.into(),
+            })
         })
         .collect();
 
@@ -152,7 +173,7 @@ async fn get_album(
     let response = Album {
         name: album.name,
         artists,
-        image_url: image_url.to_string(),
+        image_url: image_url.to_owned(),
         spotify_id: album.id.into(),
         original_songs,
         songs,

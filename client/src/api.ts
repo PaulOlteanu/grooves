@@ -1,5 +1,5 @@
 import createClient, { Client } from "openapi-fetch";
-import type { paths } from "./api/schema";
+import type { components, paths } from "./api/schema";
 import { ApiToken, Playlist, PlayerCommand } from "./types";
 
 export type ApiError = {
@@ -12,12 +12,23 @@ export function isApiError(x: unknown): x is ApiError {
 
 export type ApiResponse<T> = T | ApiError;
 
+type ErrorResponse = components["schemas"]["ErrorResponse"];
+
 // Throw on non-2xx responses so callers (and react-query) see failed requests
 // as errors, like axios did
-function unwrap<T>({ data, response }: { data?: T; response: Response }): T {
+function unwrap<T>({
+  data,
+  error,
+  response,
+}: {
+  data?: T;
+  error?: ErrorResponse;
+  response: Response;
+}): T {
   if (!response.ok) {
     throw new Error(
-      `${response.url} failed with ${response.status} ${response.statusText}`,
+      error?.message ??
+        `${response.url} failed with ${response.status} ${response.statusText}`,
     );
   }
 
@@ -97,10 +108,7 @@ export default class ApiClient {
 
   async sendPlayerCommand(command: PlayerCommand) {
     unwrap(
-      await this.client.POST("/player/command", {
-        body: command,
-        parseAs: "text",
-      }),
+      await this.client.POST("/player/command", { body: command }),
     );
   }
 }

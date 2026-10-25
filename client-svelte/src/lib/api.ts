@@ -1,6 +1,6 @@
 import createClient, { type Client } from 'openapi-fetch';
 import { API_URL } from '$app/env/public';
-import type { paths } from './api/schema';
+import type { components, paths } from './api/schema';
 import type { Playlist, PlayerCommand } from './types.ts';
 
 export class ApiError extends Error {
@@ -12,12 +12,22 @@ export class ApiError extends Error {
 	}
 }
 
+type ErrorResponse = components['schemas']['ErrorResponse'];
+
 // Throw on non-2xx responses so failed requests surface as errors
-function unwrap<T>({ data, response }: { data?: T; response: Response }): T {
+function unwrap<T>({
+	data,
+	error,
+	response
+}: {
+	data?: T;
+	error?: ErrorResponse;
+	response: Response;
+}): T {
 	if (!response.ok) {
 		throw new ApiError(
 			response.status,
-			`${response.url} failed with ${response.status} ${response.statusText}`
+			error?.message ?? `${response.url} failed with ${response.status} ${response.statusText}`
 		);
 	}
 
@@ -50,7 +60,7 @@ export class ApiClient {
 	}
 
 	async logout() {
-		unwrap(await this.client.DELETE('/auth', { parseAs: 'text' }));
+		unwrap(await this.client.DELETE('/auth'));
 	}
 
 	async getPlaylists() {
@@ -81,8 +91,7 @@ export class ApiClient {
 	async deletePlaylist(playlistId: number) {
 		unwrap(
 			await this.client.DELETE('/playlists/{playlist_id}', {
-				params: { path: { playlist_id: playlistId } },
-				parseAs: 'text'
+				params: { path: { playlist_id: playlistId } }
 			})
 		);
 	}
@@ -100,6 +109,6 @@ export class ApiClient {
 	}
 
 	async sendPlayerCommand(command: PlayerCommand) {
-		unwrap(await this.client.POST('/player/command', { body: command, parseAs: 'text' }));
+		unwrap(await this.client.POST('/player/command', { body: command }));
 	}
 }

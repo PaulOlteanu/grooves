@@ -1,6 +1,4 @@
-use std::collections::HashMap;
 use std::pin::Pin;
-use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use anyhow::Context;
@@ -14,6 +12,7 @@ use tracing::{debug, info, warn};
 use uuid::Uuid;
 
 use crate::connector::{Connector, ConnectorEvent};
+use crate::registry::ControllerRegistry;
 
 mod command;
 mod handle;
@@ -98,8 +97,8 @@ pub struct Controller {
     user_id: i32,
     connector: Box<dyn Connector>,
 
-    // This is used to remove ourselves from the shared list of controllers when we close
-    controllers: Arc<Mutex<HashMap<i32, ControllerHandle>>>,
+    // This is used to remove ourselves from the registry when we close
+    registry: ControllerRegistry,
 
     state_sender: watch::Sender<Option<PlaybackInfo>>,
     command_receiver: mpsc::UnboundedReceiver<Command>,
@@ -109,7 +108,7 @@ pub struct Controller {
 
 impl Drop for Controller {
     fn drop(&mut self) {
-        self.controllers.lock().unwrap().remove(&self.user_id);
+        self.registry.remove_controller(self.user_id);
     }
 }
 
@@ -120,7 +119,7 @@ impl Controller {
     pub fn new(
         user_id: i32,
         connector: Box<dyn Connector>,
-        controllers: Arc<Mutex<HashMap<i32, ControllerHandle>>>,
+        registry: ControllerRegistry,
         sender: watch::Sender<Option<PlaybackInfo>>,
         receiver: mpsc::UnboundedReceiver<Command>,
     ) -> Self {
@@ -128,7 +127,7 @@ impl Controller {
             controller_id: Uuid::new_v4(),
             user_id,
             connector,
-            controllers,
+            registry,
             state_sender: sender,
             command_receiver: receiver,
             playback_state: None,
@@ -204,27 +203,43 @@ impl Controller {
                     anyhow::bail!("cannot play an empty playlist");
                 }
 
+                let playable_albums: Vec<usize> = playlist
+                    .albums
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(index, album)| {
+                        if album.songs.is_empty() {
+                            warn!(album = %album.name, "skipping album with no songs");
+                            None
+                        } else {
+                            Some(index)
+                        }
+                    })
+                    .collect();
+
+                if playable_albums.is_empty() {
+                    anyhow::bail!("cannot play a playlist with no songs");
+                }
+
+                if let Some(index) = album_index
+                    && index >= playlist.albums.len()
+                {
+                    warn!(index, "album index out of range, ignoring it");
+                }
+
                 let new_state = ControllerState {
                     device_id: None,
-                    order: generate_order(playlist.albums.len(), album_index),
+                    order: generate_order(playable_albums, album_index),
                     playlist,
                     current_album_index: 0,
                     current_song_index: 0,
                 };
 
-                let current_song = self
-                    .playback_state
-                    .as_ref()
-                    .map(|s| s.current_song().spotify_id.clone());
-
                 let playback_state = self.playback_state.insert(new_state);
                 let album = playback_state.current_album();
 
                 self.connector.play_album(album, None).await?;
-
-                if current_song.is_none_or(|s| s != album.songs[0].spotify_id) {
-                    self.start_timeout();
-                }
+                self.start_timeout();
             }
 
             Command::NextAlbum => {
@@ -372,18 +387,17 @@ impl Controller {
     }
 }
 
-fn generate_order(len: usize, start_index: Option<usize>) -> Vec<usize> {
-    let mut nums: Vec<usize> = (0..len).collect();
+/// Shuffles the given album indices, moving `start_index` to the front if it's one of them
+fn generate_order(mut indices: Vec<usize>, start_index: Option<usize>) -> Vec<usize> {
+    indices.shuffle(&mut rand::rng());
 
-    if let Some(start_index) = start_index {
-        nums.remove(start_index);
-        nums.shuffle(&mut rand::rng());
-        nums.insert(0, start_index);
-    } else {
-        nums.shuffle(&mut rand::rng());
+    if let Some(start_index) = start_index
+        && let Some(position) = indices.iter().position(|&i| i == start_index)
+    {
+        indices.swap(0, position);
     }
 
-    nums
+    indices
 }
 
 pub async fn await_some_or_never<T>(fut: Option<impl IntoFuture<Output = T>>) -> T {

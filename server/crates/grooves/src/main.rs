@@ -1,4 +1,4 @@
-use std::net::SocketAddr;
+use std::net::{Ipv4Addr, SocketAddr};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -15,20 +15,14 @@ use tracing_subscriber::EnvFilter;
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
 
+/// Used when `RUST_LOG` isn't set
+const DEFAULT_LOG_FILTER: &str =
+    "grooves_server=debug,grooves_player=debug,tower_http=debug,axum::rejection=trace";
+
 #[tokio::main]
 async fn main() {
-    let filter = match std::env::var("RUST_LOG").as_deref() {
-        Ok("TRACE") => "trace",
-        Ok("DEBUG") => {
-            "grooves_server=debug,grooves_player=debug,tower_http=debug,axum::rejection=trace"
-        }
-        Ok("INFO") => "info,tower_http=warn,axum::rejection=info,rspotify_http=warn,rspotify=warn",
-        Ok("WARN") => "warn",
-        Ok("ERROR") => "error",
-        _ => "grooves_server=debug,grooves_player=debug,tower_http=debug,axum::rejection=trace",
-    };
-
-    let filter = EnvFilter::new(filter);
+    let filter =
+        EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new(DEFAULT_LOG_FILTER));
     let subscriber = tracing_subscriber::fmt::layer();
 
     tracing_subscriber::registry()
@@ -90,9 +84,11 @@ async fn main() {
 
     let router = routes::router(Arc::clone(&state)).with_state(Arc::clone(&state));
 
-    let addr = SocketAddr::new("0.0.0.0".parse().unwrap(), state.config.port);
+    let addr = SocketAddr::new(Ipv4Addr::UNSPECIFIED.into(), state.config.port);
 
-    let listener = tokio::net::TcpListener::bind(addr).await.unwrap();
+    let listener = tokio::net::TcpListener::bind(addr)
+        .await
+        .unwrap_or_else(|err| panic!("failed to bind to {addr}: {err}"));
 
     info!("starting grooves!");
 

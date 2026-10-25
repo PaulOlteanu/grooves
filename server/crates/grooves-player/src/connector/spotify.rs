@@ -47,8 +47,18 @@ pub struct SpotifyConnector {
     connector_id: Uuid,
     spotify_client: AuthCodeSpotify,
     event_receiver: broadcast::Receiver<ConnectorEvent>,
-    current_album: Arc<Mutex<Option<Album>>>,
+    monitor_state: Arc<Mutex<MonitorState>>,
     _monitor: AbortOnDropHandle<()>,
+}
+
+/// State shared between the connector and its monitor
+#[derive(Default)]
+struct MonitorState {
+    current_album: Option<Album>,
+
+    /// The last track the monitor saw playing. This is reset whenever playback is started,
+    /// so that the monitor always reports a `SongChange` afterwards, even if the track is the same.
+    current_track_id: Option<TrackId>,
 }
 
 impl SpotifyConnector {
@@ -57,15 +67,14 @@ impl SpotifyConnector {
 
         let (event_sender, event_receiver) = broadcast::channel(64);
 
-        let current_album = Arc::new(Mutex::new(None));
+        let monitor_state = Arc::new(Mutex::new(MonitorState::default()));
 
         let monitor = SpotifyMonitor {
             connector_id,
             user_id,
             spotify_client: spotify_client.clone(),
             event_sender,
-            current_album: Arc::clone(&current_album),
-            current_track_id: None,
+            state: Arc::clone(&monitor_state),
         };
         let monitor = tokio::spawn(monitor.run());
         let monitor = AbortOnDropHandle::new(monitor);
@@ -74,7 +83,7 @@ impl SpotifyConnector {
             connector_id,
             spotify_client,
             event_receiver,
-            current_album,
+            monitor_state,
             _monitor: monitor,
         }
     }
@@ -124,7 +133,9 @@ impl Connector for SpotifyConnector {
             .await
             .context("failed to begin playback")?;
 
-        *self.current_album.lock().unwrap() = Some(album.clone());
+        let mut monitor_state = self.monitor_state.lock().unwrap();
+        monitor_state.current_album = Some(album.clone());
+        monitor_state.current_track_id = None;
 
         Ok(())
     }
@@ -137,8 +148,7 @@ struct SpotifyMonitor {
     user_id: i32,
     spotify_client: AuthCodeSpotify,
     event_sender: broadcast::Sender<ConnectorEvent>,
-    current_album: Arc<Mutex<Option<Album>>>,
-    current_track_id: Option<TrackId>,
+    state: Arc<Mutex<MonitorState>>,
 }
 
 impl SpotifyMonitor {
@@ -179,40 +189,53 @@ impl SpotifyMonitor {
             return Ok(());
         };
 
-        // TODO: Probably some way around this clone
-        let Some(current_album) = self.current_album.lock().unwrap().clone() else {
-            return Ok(());
-        };
+        let (track_id, song_changed, first_track_id) = {
+            let mut state = self.state.lock().unwrap();
 
-        // TODO: This should probably actually send a notification
-        let Some(PlayableItem::Track(FullTrack {
-            id: Some(track_id), ..
-        })) = playback.item
-        else {
-            bail!("couldn't get current playback id");
+            let Some(first_track_id) = state
+                .current_album
+                .as_ref()
+                .map(|album| album.original_songs.first().cloned())
+            else {
+                return Ok(());
+            };
+
+            // TODO: This should probably actually send a notification
+            let Some(PlayableItem::Track(FullTrack {
+                id: Some(track_id), ..
+            })) = playback.item
+            else {
+                bail!("couldn't get current playback id");
+            };
+            let track_id = TrackId::from(track_id);
+
+            let song_changed = state
+                .current_track_id
+                .as_ref()
+                .is_none_or(|id| *id != track_id);
+            if song_changed {
+                state.current_track_id = Some(track_id.clone());
+            }
+
+            (track_id, song_changed, first_track_id)
         };
-        let track_id = TrackId::from(track_id);
 
         // If the playing song changed, send an event
-        if self
-            .current_track_id
-            .as_ref()
-            .is_none_or(|id| *id != track_id)
-        {
+        if song_changed {
             trace!("song changed");
 
-            self.current_track_id = Some(track_id.clone());
             let _ = self.event_sender.send(ConnectorEvent::SongChange {
                 track_id: track_id.clone(),
             });
         }
 
         // If the playback stopped at the first song of the album with 0 progress,
-        // then we consider the album finished
+        // then we consider the album finished. When an album finishes Spotify returns to
+        // the first track of the album, so this must check the original songs.
         if !playback.is_playing
             && let Some(prog) = playback.progress
             && prog.is_zero()
-            && current_album.songs[0].spotify_id == track_id
+            && first_track_id.is_some_and(|id| id == track_id)
         {
             trace!("album finished");
 
