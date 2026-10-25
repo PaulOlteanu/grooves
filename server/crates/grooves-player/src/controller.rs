@@ -7,6 +7,7 @@ use anyhow::Context;
 use futures_util::StreamExt;
 use grooves_model::{Album, Playlist, Song};
 use rand::seq::SliceRandom;
+use rspotify::model::{AlbumId, TrackId};
 use serde::{Deserialize, Serialize};
 use tokio::sync::{mpsc, watch};
 use tokio::time::Sleep;
@@ -29,6 +30,9 @@ pub struct PlaybackInfo {
     pub song_name: String,
     pub album_name: String,
     pub artists: String,
+    pub playlist_id: i32,
+    pub album_spotify_id: AlbumId<'static>,
+    pub song_spotify_id: TrackId<'static>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -83,6 +87,9 @@ impl ControllerState {
             song_name: song.name.clone(),
             album_name: album.name.clone(),
             artists: song.artists.clone(),
+            playlist_id: self.playlist.id,
+            album_spotify_id: album.spotify_id.clone(),
+            song_spotify_id: song.spotify_id.clone(),
         }
     }
 }
@@ -154,6 +161,8 @@ impl Controller {
                     };
 
                     // TODO: Add retries before exiting
+                    // Actually I think the connector should be the one handling retries,
+                    // and the controller should not worry about that at all
                     if let Err(error) = self.handle_command(command).await {
                         warn!(%error, "failed to handle command");
                         break;

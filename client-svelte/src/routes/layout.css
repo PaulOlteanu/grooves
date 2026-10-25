@@ -1,0 +1,40 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/instrument-sans';
+
+@theme {
+	--font-sans: 'Instrument Sans Variable', ui-sans-serif, system-ui, sans-serif;
+
+	--color-bg: #111214;
+	--color-surface: #1a1b1e;
+	--color-raised: #24252a;
+	--color-line: #2c2d32;
+	--color-text: #e8e6e3;
+	--color-muted: #8a8a8e;
+
+	--color-seafoam: #6fd6b8;
+	--color-raspberry: #d9466f;
+	--color-spotify: #1db954;
+
+	--radius-sm: 4px;
+}
+
+@layer base {
+	html {
+		color-scheme: dark;
+		/* 17px rather than 16px. Everything is sized in rem, so text, icons and spacing all scale
+		   together. A percentage keeps the browser's own font size setting working. */
+		font-size: 106.25%;
+	}
+
+	body {
+		@apply bg-bg font-sans text-text antialiased;
+	}
+
+	:focus-visible {
+		@apply rounded-sm outline-2 outline-offset-2 outline-seafoam;
+	}
+
+	button {
+		@apply cursor-pointer;
+	}
+}

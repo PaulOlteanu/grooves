@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::{Extension, Json};
@@ -18,6 +20,27 @@ pub fn authed_routes() -> OpenApiRouter<AppState> {
 
 fn into_model_albums(albums: Vec<crate::api::playlist::Album>) -> Vec<grooves_model::Album> {
     albums.into_iter().map(grooves_model::Album::from).collect()
+}
+
+/// A playlist can contain each album only once, and each album each song only once
+fn validate_albums(albums: &[crate::api::playlist::Album]) -> GroovesResult<()> {
+    let mut album_ids = HashSet::new();
+    for album in albums {
+        if !album_ids.insert(&album.spotify_id) {
+            return Err(GroovesError::InvalidRequest);
+        }
+
+        let mut song_ids = HashSet::new();
+        if !album
+            .songs
+            .iter()
+            .all(|song| song_ids.insert(&song.spotify_id))
+        {
+            return Err(GroovesError::InvalidRequest);
+        }
+    }
+
+    Ok(())
 }
 
 /// List the current user's playlists
@@ -53,6 +76,7 @@ async fn get_playlists(
     request_body = PlaylistRequest,
     responses(
         (status = 200, description = "The playlist", body = Playlist),
+        (status = 400, description = "The same album appears twice, or the same song twice in an album"),
         (status = 401, description = "Missing or invalid session token"),
         (status = 500, description = "Internal server error", body = String),
     ),
@@ -64,6 +88,8 @@ async fn create_playlist(
     Extension(current_user): Extension<User>,
     Json(payload): Json<PlaylistRequest>,
 ) -> GroovesResult<Json<Playlist>> {
+    validate_albums(&payload.albums)?;
+
     let playlist: grooves_model::Playlist = sqlx::query_as(
         "INSERT INTO playlists (name, user_id, albums) VALUES (?, ?, ?) RETURNING *",
     )
@@ -121,6 +147,7 @@ async fn get_playlist(
     request_body = PlaylistRequest,
     responses(
         (status = 200, description = "The playlist", body = Playlist),
+        (status = 400, description = "The same album appears twice, or the same song twice in an album"),
         (status = 401, description = "Missing or invalid session token"),
         (status = 404, description = "Playlist not found"),
         (status = 500, description = "Internal server error", body = String),
@@ -134,6 +161,8 @@ async fn update_playlist(
     Json(payload): Json<PlaylistRequest>,
 ) -> GroovesResult<Json<Playlist>> {
     tracing::Span::current().record("playlist_id", playlist_id);
+
+    validate_albums(&payload.albums)?;
 
     let playlist: grooves_model::Playlist = sqlx::query_as(
         r#"UPDATE playlists

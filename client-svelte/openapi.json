@@ -1,0 +1,793 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "grooves-server",
+    "description": "",
+    "license": {
+      "name": ""
+    },
+    "version": "0.0.0"
+  },
+  "paths": {
+    "/auth": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Log in with a Spotify authorization code",
+        "description": "Exchanges the code for a Spotify token and creates a new session. The user\nmust have Spotify Premium.",
+        "operationId": "login",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Log out",
+        "operationId": "logout",
+        "responses": {
+          "200": {
+            "description": "Logged out"
+          },
+          "401": {
+            "description": "Missing session token"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/player": {
+      "get": {
+        "tags": [
+          "player"
+        ],
+        "summary": "Subscribe to playback updates",
+        "description": "Upgrades to a websocket. The client must send its session token as the\nfirst text message within 10 seconds, otherwise the connection is closed.\nThe server then sends a JSON `PlaybackInfo` message (or `null` when nothing\nis playing) whenever playback changes.",
+        "operationId": "ws_handler",
+        "responses": {
+          "101": {
+            "description": "Switching to the websocket protocol"
+          }
+        }
+      }
+    },
+    "/player/command": {
+      "post": {
+        "tags": [
+          "player"
+        ],
+        "summary": "Send a command to the player",
+        "operationId": "command_handler",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlayerCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Command sent to the player",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Playlist has no albums"
+          },
+          "401": {
+            "description": "Missing or invalid session token"
+          },
+          "404": {
+            "description": "Playlist not found"
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/playlists": {
+      "get": {
+        "tags": [
+          "playlists"
+        ],
+        "summary": "List the current user's playlists",
+        "operationId": "get_playlists",
+        "responses": {
+          "200": {
+            "description": "The user's playlists",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PlaylistSummary"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session token"
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "playlists"
+        ],
+        "summary": "Create a playlist",
+        "operationId": "create_playlist",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlaylistRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The playlist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Playlist"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The same album appears twice, or the same song twice in an album"
+          },
+          "401": {
+            "description": "Missing or invalid session token"
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/playlists/{playlist_id}": {
+      "get": {
+        "tags": [
+          "playlists"
+        ],
+        "summary": "Get a playlist",
+        "operationId": "get_playlist",
+        "parameters": [
+          {
+            "name": "playlist_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The playlist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Playlist"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session token"
+          },
+          "404": {
+            "description": "Playlist not found"
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "playlists"
+        ],
+        "summary": "Replace a playlist's name and albums",
+        "operationId": "update_playlist",
+        "parameters": [
+          {
+            "name": "playlist_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlaylistRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The playlist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Playlist"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The same album appears twice, or the same song twice in an album"
+          },
+          "401": {
+            "description": "Missing or invalid session token"
+          },
+          "404": {
+            "description": "Playlist not found"
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "playlists"
+        ],
+        "summary": "Delete a playlist",
+        "operationId": "delete_playlist",
+        "parameters": [
+          {
+            "name": "playlist_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Playlist deleted"
+          },
+          "401": {
+            "description": "Missing or invalid session token"
+          },
+          "404": {
+            "description": "Playlist not found"
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/spotify/album/{album_id}": {
+      "get": {
+        "tags": [
+          "spotify"
+        ],
+        "summary": "Get an album and its tracks from Spotify",
+        "operationId": "get_album",
+        "parameters": [
+          {
+            "name": "album_id",
+            "in": "path",
+            "description": "Spotify album ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The album",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Album"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid session token"
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/spotify/search": {
+      "get": {
+        "tags": [
+          "spotify"
+        ],
+        "summary": "Search Spotify for albums",
+        "operationId": "search",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Album search query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Matching albums",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Missing query"
+          },
+          "401": {
+            "description": "Missing or invalid session token"
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Album": {
+        "type": "object",
+        "required": [
+          "name",
+          "image_url",
+          "artists",
+          "spotify_id",
+          "original_songs",
+          "songs"
+        ],
+        "properties": {
+          "artists": {
+            "type": "string"
+          },
+          "image_url": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "original_songs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Spotify track IDs of the album's full tracklist"
+          },
+          "songs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Song"
+            }
+          },
+          "spotify_id": {
+            "type": "string",
+            "description": "Spotify album ID. Spotify URIs are also accepted in requests."
+          }
+        }
+      },
+      "AlbumSearchResult": {
+        "type": "object",
+        "required": [
+          "name",
+          "spotify_id",
+          "image_url"
+        ],
+        "properties": {
+          "image_url": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "spotify_id": {
+            "type": "string",
+            "description": "Spotify album ID"
+          }
+        }
+      },
+      "LoginRequest": {
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Authorization code from the Spotify OAuth callback"
+          }
+        }
+      },
+      "LoginResponse": {
+        "type": "object",
+        "required": [
+          "token"
+        ],
+        "properties": {
+          "token": {
+            "type": "string",
+            "description": "Session token, to be sent as a bearer token on authenticated requests"
+          }
+        }
+      },
+      "PlaybackInfo": {
+        "type": "object",
+        "description": "Sent over the player websocket whenever playback changes",
+        "required": [
+          "image_url",
+          "song_name",
+          "album_name",
+          "artists",
+          "playlist_id",
+          "album_spotify_id",
+          "song_spotify_id"
+        ],
+        "properties": {
+          "album_name": {
+            "type": "string"
+          },
+          "album_spotify_id": {
+            "type": "string",
+            "description": "Spotify album ID of the playing album"
+          },
+          "artists": {
+            "type": "string"
+          },
+          "image_url": {
+            "type": "string"
+          },
+          "playlist_id": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The playlist being played"
+          },
+          "song_name": {
+            "type": "string"
+          },
+          "song_spotify_id": {
+            "type": "string",
+            "description": "Spotify track ID of the playing song"
+          }
+        }
+      },
+      "PlayerCommand": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "Start playing a playlist, optionally from a specific album and song",
+            "required": [
+              "playlist_id",
+              "type"
+            ],
+            "properties": {
+              "album_index": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0
+              },
+              "playlist_id": {
+                "type": "integer",
+                "format": "int32"
+              },
+              "song_index": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "play"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "next_album"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "prev_album"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "Playlist": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "albums"
+        ],
+        "properties": {
+          "albums": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Album"
+            }
+          },
+          "id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "PlaylistRequest": {
+        "type": "object",
+        "description": "Used for both creating and updating a playlist",
+        "required": [
+          "name",
+          "albums"
+        ],
+        "properties": {
+          "albums": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Album"
+            }
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "PlaylistSummary": {
+        "type": "object",
+        "description": "A playlist without its albums, for listing playlists",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "SearchResponse": {
+        "type": "object",
+        "required": [
+          "albums"
+        ],
+        "properties": {
+          "albums": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AlbumSearchResult"
+            }
+          }
+        }
+      },
+      "Song": {
+        "type": "object",
+        "required": [
+          "name",
+          "artists",
+          "spotify_id"
+        ],
+        "properties": {
+          "artists": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "spotify_id": {
+            "type": "string",
+            "description": "Spotify track ID. Spotify URIs are also accepted in requests."
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "bearer": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    }
+  }
+}
