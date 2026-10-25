@@ -4,7 +4,11 @@ version = "0.0.0"
 edition = "2024"
 
 [dependencies]
+chrono.workspace = true
 derive_more.workspace = true
-rspotify.workspace = true
+rspotify-model.workspace = true
 serde.workspace = true
 sqlx.workspace = true
+
+[lints]
+workspace = true

@@ -43,7 +43,7 @@ async fn search(
 ) -> GroovesResult<Json<SearchResponse>> {
     let token = current_user.token.ok_or(GroovesError::Unauthorized)?;
 
-    let client = state.spotify.with_token(token.clone());
+    let client = state.spotify.with_token(token.clone().into());
 
     debug!(query, "searching spotify for albums");
     let SearchResult::Albums(albums) = client
@@ -65,7 +65,13 @@ async fn search(
         })
         .collect();
 
-    let new_token = client.get_token().lock().await.unwrap().clone();
+    let new_token = client
+        .get_token()
+        .lock()
+        .await
+        .unwrap()
+        .clone()
+        .map(grooves_model::Token::from);
     if new_token != Some(token) {
         sqlx::query(r#"UPDATE users SET token = ? WHERE id = ?"#)
             .bind(sqlx::types::Json(new_token))
@@ -98,7 +104,7 @@ async fn get_album(
 ) -> GroovesResult<Json<Album>> {
     let token = current_user.token.ok_or(GroovesError::Unauthorized)?;
 
-    let client = state.spotify.with_token(token.clone());
+    let client = state.spotify.with_token(token.clone().into());
 
     debug!(album_id, "getting album from spotify");
     let album = client.album(AlbumId::from_id(album_id)?, None).await?;
@@ -114,12 +120,18 @@ async fn get_album(
             Song {
                 name: s.name.clone(),
                 artists,
-                spotify_id: s.id.as_ref().unwrap().clone(),
+                spotify_id: s.id.as_ref().unwrap().clone().into(),
             }
         })
         .collect();
 
-    let new_token = client.get_token().lock().await.unwrap().clone();
+    let new_token = client
+        .get_token()
+        .lock()
+        .await
+        .unwrap()
+        .clone()
+        .map(grooves_model::Token::from);
     if new_token != Some(token) {
         sqlx::query(r#"UPDATE users SET token = ? WHERE id = ?"#)
             .bind(sqlx::types::Json(new_token))
@@ -134,13 +146,14 @@ async fn get_album(
         .items
         .iter()
         .filter_map(|t| t.id.clone())
+        .map(Into::into)
         .collect();
 
     let response = Album {
         name: album.name,
         artists,
         image_url: image_url.to_string(),
-        spotify_id: album.id,
+        spotify_id: album.id.into(),
         original_songs,
         songs,
     };

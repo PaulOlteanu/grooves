@@ -696,8 +696,9 @@ dependencies = [
 name = "grooves-model"
 version = "0.0.0"
 dependencies = [
+ "chrono",
  "derive_more",
- "rspotify",
+ "rspotify-model",
  "serde",
  "sqlx",
 ]
@@ -730,6 +731,7 @@ dependencies = [
  "anyhow",
  "axum",
  "axum-macros",
+ "derive_more",
  "figment",
  "futures-util",
  "grooves-model",

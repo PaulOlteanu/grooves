@@ -3,8 +3,8 @@ use std::time::Duration;
 
 use anyhow::{Context, bail};
 use futures_util::TryStreamExt;
-use grooves_model::Album;
-use rspotify::model::{FullTrack, Offset, PlayableItem, RepeatState, TrackId};
+use grooves_model::{Album, TrackId};
+use rspotify::model::{FullTrack, Offset, PlayableItem, RepeatState};
 use rspotify::prelude::OAuthClient;
 use rspotify::{AuthCodeSpotify, Token};
 use tokio::sync::broadcast;
@@ -105,23 +105,22 @@ impl Connector for SpotifyConnector {
         let offset = match start_index {
             Some(index) => {
                 if let Some(id) = album.songs.get(index).map(|s| &s.spotify_id) {
-                    Some(Offset::Uri(id.to_string()))
+                    Some(Offset::Uri(id.uri()))
                 } else {
-                    album
-                        .original_songs
-                        .first()
-                        .map(|id| Offset::Uri(id.to_string()))
+                    album.original_songs.first().map(|id| Offset::Uri(id.uri()))
                 }
             }
 
-            None => album
-                .original_songs
-                .first()
-                .map(|id| Offset::Uri(id.to_string())),
+            None => album.original_songs.first().map(|id| Offset::Uri(id.uri())),
         };
 
         self.spotify_client
-            .start_context_playback(album.spotify_id.clone().into(), None, offset, None)
+            .start_context_playback(
+                rspotify::model::AlbumId::from(album.spotify_id.clone()).into(),
+                None,
+                offset,
+                None,
+            )
             .await
             .context("failed to begin playback")?;
 
@@ -139,7 +138,7 @@ struct SpotifyMonitor {
     spotify_client: AuthCodeSpotify,
     event_sender: broadcast::Sender<ConnectorEvent>,
     current_album: Arc<Mutex<Option<Album>>>,
-    current_track_id: Option<TrackId<'static>>,
+    current_track_id: Option<TrackId>,
 }
 
 impl SpotifyMonitor {
@@ -192,6 +191,7 @@ impl SpotifyMonitor {
         else {
             bail!("couldn't get current playback id");
         };
+        let track_id = TrackId::from(track_id);
 
         // If the playing song changed, send an event
         if self

@@ -5,9 +5,8 @@ use std::time::Duration;
 
 use anyhow::Context;
 use futures_util::StreamExt;
-use grooves_model::{Album, Playlist, Song};
+use grooves_model::{Album, AlbumId, Playlist, Song, TrackId};
 use rand::seq::SliceRandom;
-use rspotify::model::{AlbumId, TrackId};
 use serde::{Deserialize, Serialize};
 use tokio::sync::{mpsc, watch};
 use tokio::time::Sleep;
@@ -31,8 +30,8 @@ pub struct PlaybackInfo {
     pub album_name: String,
     pub artists: String,
     pub playlist_id: i32,
-    pub album_spotify_id: AlbumId<'static>,
-    pub song_spotify_id: TrackId<'static>,
+    pub album_spotify_id: AlbumId,
+    pub song_spotify_id: TrackId,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -216,7 +215,7 @@ impl Controller {
                 let current_song = self
                     .playback_state
                     .as_ref()
-                    .map(|s| s.current_song().spotify_id.clone_static());
+                    .map(|s| s.current_song().spotify_id.clone());
 
                 let playback_state = self.playback_state.insert(new_state);
                 let album = playback_state.current_album();

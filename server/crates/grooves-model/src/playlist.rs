@@ -1,7 +1,8 @@
 use derive_more::Display;
-use rspotify::model::{AlbumId, TrackId};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
+
+use crate::{AlbumId, TrackId};
 
 #[derive(Clone, Debug, Display, PartialEq, Eq, Serialize, Deserialize, FromRow)]
 #[display("Playlist {{ id: {}, name: {} }}", id, name)]
@@ -18,8 +19,8 @@ pub struct Album {
     pub name: String,
     pub image_url: String,
     pub artists: String,
-    pub spotify_id: AlbumId<'static>,
-    pub original_songs: Vec<TrackId<'static>>,
+    pub spotify_id: AlbumId,
+    pub original_songs: Vec<TrackId>,
     pub songs: Vec<Song>,
 }
 
@@ -27,5 +28,5 @@ pub struct Album {
 pub struct Song {
     pub name: String,
     pub artists: String,
-    pub spotify_id: TrackId<'static>,
+    pub spotify_id: TrackId,
 }

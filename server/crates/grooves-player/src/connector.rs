@@ -1,6 +1,5 @@
 use futures_util::Stream;
-use grooves_model::Album;
-use rspotify::model::TrackId;
+use grooves_model::{Album, TrackId};
 
 mod spotify;
 
@@ -12,7 +11,7 @@ pub enum ConnectorEvent {
     // Resumed,
     // Stopped,
     SongChange {
-        track_id: TrackId<'static>,
+        track_id: TrackId,
     },
     AlbumEnd,
 

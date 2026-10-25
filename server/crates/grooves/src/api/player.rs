@@ -1,4 +1,4 @@
-use rspotify::model::{AlbumId, TrackId};
+use grooves_model::{AlbumId, TrackId};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
@@ -26,10 +26,10 @@ pub struct PlaybackInfo {
     pub playlist_id: i32,
     /// Spotify album ID of the playing album
     #[schema(value_type = String)]
-    pub album_spotify_id: AlbumId<'static>,
+    pub album_spotify_id: AlbumId,
     /// Spotify track ID of the playing song
     #[schema(value_type = String)]
-    pub song_spotify_id: TrackId<'static>,
+    pub song_spotify_id: TrackId,
 }
 
 impl From<grooves_player::controller::PlaybackInfo> for PlaybackInfo {

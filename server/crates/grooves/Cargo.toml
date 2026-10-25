@@ -8,6 +8,7 @@ default-run = "grooves-server"
 anyhow.workspace = true
 axum.workspace = true
 axum-macros.workspace = true
+derive_more.workspace = true
 figment.workspace = true
 futures-util.workspace = true
 grooves-model.workspace = true
@@ -26,3 +27,6 @@ tracing-subscriber.workspace = true
 utoipa = { workspace = true, features = ["axum_extras"] }
 utoipa-axum.workspace = true
 uuid.workspace = true
+
+[lints]
+workspace = true

@@ -11,7 +11,7 @@ async-trait = "0.1"
 axum = { version = "0.8", features = ["default", "ws"] }
 axum-macros = "0.5.1"
 chrono = "0.4"
-derive_more = { version = "2", features = ["display"] }
+derive_more = { version = "2", features = ["debug", "display"] }
 figment = { version = "0.10.19", features = ["env"] }
 futures-util = "0.3"
 itertools = "0.15"
@@ -20,6 +20,7 @@ rspotify = { version = "0.16", default-features = false, features = [
   "client-reqwest",
   "reqwest-rustls-tls",
 ] }
+rspotify-model = "0.16"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 sha2 = "0.11"

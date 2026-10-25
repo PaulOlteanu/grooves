@@ -1,6 +1,6 @@
-use std::fmt;
 use std::path::PathBuf;
 
+use derive_more::Debug;
 use figment::Figment;
 use figment::providers::Env;
 use serde::Deserialize;
@@ -21,19 +21,11 @@ pub struct Config {
     pub spotify: SpotifyConfig,
 }
 
-#[derive(Deserialize)]
+#[derive(Debug, Deserialize)]
 pub struct SpotifyConfig {
     pub client_id: String,
+    #[debug(skip)]
     pub client_secret: String,
-}
-
-impl fmt::Debug for SpotifyConfig {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("SpotifyConfig")
-            .field("client_id", &self.client_id)
-            .field("client_secret", &"<redacted>")
-            .finish()
-    }
 }
 
 impl Config {

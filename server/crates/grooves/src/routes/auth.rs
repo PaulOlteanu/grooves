@@ -65,30 +65,21 @@ async fn login(
         return Err(GroovesError::InternalError(anyhow!("Must be premium user")));
     }
 
-    let existing_user: Option<User> = sqlx::query_as(r#"SELECT * FROM users WHERE spotify_id=?"#)
-        .bind(user.id.id())
-        .fetch_optional(&state.db_pool)
-        .await?;
-
     let token = {
         let token = client.get_token();
         let token = token.lock().await.unwrap();
-        token.clone()
+        token.clone().map(grooves_model::Token::from)
     };
 
-    let user: User = if let Some(user) = existing_user {
-        sqlx::query_as(r#"UPDATE users SET token=? WHERE id=? RETURNING *"#)
-            .bind(sqlx::types::Json::from(token))
-            .bind(user.id)
-            .fetch_one(&state.db_pool)
-            .await?
-    } else {
-        sqlx::query_as(r#"INSERT INTO users (spotify_id, token) VALUES (?, ?) RETURNING *"#)
-            .bind(user.id.id())
-            .bind(sqlx::types::Json::from(token))
-            .fetch_one(&state.db_pool)
-            .await?
-    };
+    let user: User = sqlx::query_as(
+        r#"INSERT INTO users (spotify_id, token) VALUES (?, ?)
+           ON CONFLICT(spotify_id) DO UPDATE SET token=excluded.token
+           RETURNING *"#,
+    )
+    .bind(user.id.id())
+    .bind(sqlx::types::Json::from(token))
+    .fetch_one(&state.db_pool)
+    .await?;
 
     tracing::Span::current().record("user_id", user.id);
 

@@ -1,4 +1,4 @@
-use rspotify::model::{AlbumId, TrackId};
+use grooves_model::{AlbumId, TrackId};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use utoipa::ToSchema;
@@ -31,10 +31,10 @@ pub struct Album {
     pub artists: String,
     /// Spotify album ID. Spotify URIs are also accepted in requests.
     #[schema(value_type = String)]
-    pub spotify_id: AlbumId<'static>,
+    pub spotify_id: AlbumId,
     /// Spotify track IDs of the album's full tracklist
     #[schema(value_type = Vec<String>)]
-    pub original_songs: Vec<TrackId<'static>>,
+    pub original_songs: Vec<TrackId>,
     pub songs: Vec<Song>,
 }
 
@@ -44,7 +44,7 @@ pub struct Song {
     pub artists: String,
     /// Spotify track ID. Spotify URIs are also accepted in requests.
     #[schema(value_type = String)]
-    pub spotify_id: TrackId<'static>,
+    pub spotify_id: TrackId,
 }
 
 impl From<grooves_model::Playlist> for Playlist {
