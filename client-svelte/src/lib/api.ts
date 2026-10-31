@@ -88,6 +88,14 @@ export class ApiClient {
 		);
 	}
 
+	async duplicatePlaylist(playlistId: number) {
+		return unwrap(
+			await this.client.POST('/playlists/{playlist_id}/duplicate', {
+				params: { path: { playlist_id: playlistId } }
+			})
+		);
+	}
+
 	async deletePlaylist(playlistId: number) {
 		unwrap(
 			await this.client.DELETE('/playlists/{playlist_id}', {

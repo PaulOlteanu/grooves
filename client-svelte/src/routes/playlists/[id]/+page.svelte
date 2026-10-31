@@ -7,8 +7,10 @@
 	import AddLine from '~icons/ri/add-line';
 	import ArrowLeftLine from '~icons/ri/arrow-left-line';
 	import DeleteBinLine from '~icons/ri/delete-bin-line';
+	import FileCopyLine from '~icons/ri/file-copy-line';
 	import PlayFill from '~icons/ri/play-fill';
 	import AlbumRow from '#lib/components/AlbumRow.svelte';
+	import Button from '#lib/components/Button.svelte';
 	import SearchPanel from '#lib/components/SearchPanel.svelte';
 	import { auth } from '#lib/auth.svelte.ts';
 	import { player, sendPlayerCommand } from '#lib/player.svelte.ts';
@@ -34,6 +36,7 @@
 	let renaming = $state(page.state.renaming ?? false);
 	let confirmingDelete = $state(false);
 	let deleting = $state(false);
+	let duplicating = $state(false);
 	let searching = $state(false);
 
 	function toggle(id: string) {
@@ -72,7 +75,23 @@
 		}
 	}
 
-	const pill = 'flex h-10 items-center gap-2 rounded-full px-4 text-sm font-medium transition';
+	async function duplicatePlaylist() {
+		duplicating = true;
+		try {
+			// TODO: The server copies the last saved playlist, so an edit still being saved is left
+			// out of the copy
+			const copy = await auth.api!.duplicatePlaylist(playlist.id);
+			await invalidate('app:playlists');
+			await goto(resolve('/playlists/[id]', { id: String(copy.id) }), {
+				state: { renaming: true }
+			});
+		} catch (e) {
+			showError("Couldn't duplicate the playlist", e);
+		} finally {
+			duplicating = false;
+		}
+	}
+
 	const quiet = 'text-sm text-muted transition-colors hover:text-text';
 </script>
 
@@ -113,35 +132,24 @@
 			</p>
 
 			<div class="mt-5 flex flex-wrap items-center gap-2">
-				<button
-					type="button"
+				<Button
+					icon={PlayFill}
 					disabled={playlist.albums.length === 0}
 					onclick={() => sendPlayerCommand({ type: 'play', playlist_id: playlist.id })}
-					class={[pill, 'bg-seafoam text-bg hover:brightness-110 disabled:opacity-40']}
+					variant="primary"
 				>
-					<PlayFill class="size-4" />
 					Play
-				</button>
-				<button
-					type="button"
-					onclick={() => (searching = true)}
-					class={[pill, searching ? 'bg-line' : 'bg-raised hover:bg-line']}
-				>
-					<AddLine class="size-4" />
+				</Button>
+				<Button icon={AddLine} aria-pressed={searching} onclick={() => (searching = true)}>
 					Add albums
-				</button>
+				</Button>
 
 				<div class="ml-auto flex items-center gap-4">
 					{#if confirmingDelete}
 						<span class="text-sm">Delete this playlist?</span>
-						<button
-							type="button"
-							disabled={deleting}
-							onclick={deletePlaylist}
-							class="text-sm font-medium text-raspberry hover:underline disabled:opacity-50"
-						>
+						<Button size="sm" variant="danger" disabled={deleting} onclick={deletePlaylist}>
 							Delete
-						</button>
+						</Button>
 						<button type="button" onclick={() => (confirmingDelete = false)} class={quiet}>
 							Cancel
 						</button>
@@ -160,9 +168,18 @@
 						{/if}
 						<button
 							type="button"
+							title="Duplicate playlist"
+							disabled={duplicating}
+							onclick={duplicatePlaylist}
+							class="rounded-full p-2 text-muted transition-colors hover:bg-raised hover:text-text disabled:opacity-50"
+						>
+							<FileCopyLine class="size-5" />
+						</button>
+						<button
+							type="button"
 							title="Delete playlist"
 							onclick={() => (confirmingDelete = true)}
-							class="rounded-full p-2 text-muted transition-colors hover:bg-raised hover:text-raspberry"
+							class="rounded-full p-2 text-muted transition-colors hover:bg-raised hover:text-text"
 						>
 							<DeleteBinLine class="size-5" />
 						</button>

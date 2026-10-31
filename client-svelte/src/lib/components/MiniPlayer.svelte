@@ -15,11 +15,13 @@
 		<a href={resolve('/player')} class="group flex min-w-0 flex-1 items-center gap-3">
 			<Cover src={playback.image_url} class="size-11" />
 			<div class="min-w-0">
-				<p class="flex items-center gap-1.5 truncate text-sm font-medium">
+				<p class="flex items-center gap-1.5 truncate font-medium">
 					<VolumeUpFill class="size-3.5 shrink-0 text-raspberry" />
 					<span class="truncate group-hover:underline">{playback.song_name}</span>
 				</p>
-				<p class="truncate text-xs text-muted">{playback.album_name} · {playback.artists}</p>
+				<p class="truncate text-sm">
+					{playback.album_name} <span class="text-muted">· {playback.artists}</span>
+				</p>
 			</div>
 		</a>
 

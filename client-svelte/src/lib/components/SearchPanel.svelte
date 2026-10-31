@@ -4,6 +4,7 @@
 	import AddLine from '~icons/ri/add-line';
 	import CheckLine from '~icons/ri/check-line';
 	import SearchLine from '~icons/ri/search-line';
+	import Button from './Button.svelte';
 	import Cover from './Cover.svelte';
 	import type { ApiClient } from '#lib/api.ts';
 	import { showError } from '#lib/toast.svelte.ts';
@@ -82,13 +83,7 @@
 			/>
 		</label>
 
-		<button
-			type="button"
-			onclick={onClose}
-			class="px-2 py-2 font-medium text-seafoam transition-[filter] hover:brightness-125"
-		>
-			Done
-		</button>
+		<Button size="sm" variant="primary" onclick={onClose}>Done</Button>
 	</div>
 
 	{#if !query.trim()}
@@ -107,20 +102,19 @@
 					<span class="min-w-0 flex-1 truncate">{result.name}</span>
 
 					{#if isAdded(result)}
-						<span class="flex items-center gap-1 px-3 text-sm text-seafoam">
-							<CheckLine class="size-4" />
+						<span class="flex items-center gap-1 px-3 text-sm text-muted">
+							<CheckLine class="size-4 text-seafoam" />
 							Added
 						</span>
 					{:else}
-						<button
-							type="button"
+						<Button
+							size="sm"
+							icon={AddLine}
 							onclick={() => add(result)}
 							disabled={adding.has(result.spotify_id)}
-							class="flex items-center gap-1 rounded-full bg-raised px-3 py-1.5 text-sm transition-colors hover:bg-line disabled:opacity-50"
 						>
-							<AddLine class="size-4" />
 							{adding.has(result.spotify_id) ? 'Adding…' : 'Add'}
-						</button>
+						</Button>
 					{/if}
 				</li>
 			{/each}

@@ -3,6 +3,7 @@
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import AddLine from '~icons/ri/add-line';
+	import Button from '#lib/components/Button.svelte';
 	import { auth } from '#lib/auth.svelte.ts';
 	import { showError } from '#lib/toast.svelte.ts';
 	import type { PlaylistSummary } from '#lib/types.ts';
@@ -41,15 +42,16 @@
 <div class="flex h-full flex-col gap-3 px-3 py-4">
 	<div class="flex items-center justify-between px-2">
 		<h2 class="text-sm font-medium text-muted">Playlists</h2>
-		<button
-			type="button"
+		<Button
+			size="sm"
+			variant="ghost"
+			icon={AddLine}
 			onclick={create}
 			disabled={creating}
-			class="-mr-1 flex items-center gap-1 rounded-full px-2 py-1 text-sm text-muted transition-colors hover:bg-raised hover:text-text disabled:opacity-50"
+			class="-mr-2"
 		>
-			<AddLine class="size-4" />
 			New
-		</button>
+		</Button>
 	</div>
 
 	<input
@@ -66,8 +68,8 @@
 				<a
 					href={resolve('/playlists/[id]', { id: String(playlist.id) })}
 					class={[
-						'block truncate rounded-sm px-2 py-3 transition-colors md:py-1.5 md:text-[0.9375rem]',
-						active ? 'bg-raised text-seafoam' : 'hover:bg-raised/60'
+						'block truncate rounded-sm px-2 py-3 transition-colors md:py-1.5',
+						active ? 'bg-raised font-medium' : 'hover:bg-raised/60'
 					]}
 				>
 					{playlist.name}

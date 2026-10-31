@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
+	import Button from '#lib/components/Button.svelte';
 	import { auth } from '#lib/auth.svelte.ts';
 
 	const links = [
@@ -17,21 +18,18 @@
 			{#each links as link (link.href)}
 				<a
 					href={link.href}
-					class={page.url.pathname.startsWith(link.href)
-						? 'text-text'
-						: 'text-muted transition-colors hover:text-text'}
+					class={[
+						'relative',
+						// A seafoam bar under the current page, like the rail's selected playlist
+						page.url.pathname.startsWith(link.href) &&
+							'after:absolute after:inset-x-0 after:-bottom-1.5 after:h-0.5 after:rounded-full after:bg-seafoam'
+					]}
 				>
 					{link.label}
 				</a>
 			{/each}
 
-			<button
-				type="button"
-				onclick={() => auth.signOut()}
-				class="rounded-full bg-raised px-4 py-1.5 transition-colors hover:bg-line"
-			>
-				Log out
-			</button>
+			<Button size="sm" onclick={() => auth.signOut()}>Log out</Button>
 		</div>
 	{/if}
 </nav>

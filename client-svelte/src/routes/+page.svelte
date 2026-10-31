@@ -1,5 +1,6 @@
 <script lang="ts">
 	import SpotifyFill from '~icons/ri/spotify-fill';
+	import Button from '#lib/components/Button.svelte';
 	import { auth } from '#lib/auth.svelte.ts';
 	import { startLogin } from '#lib/spotify.ts';
 </script>
@@ -10,14 +11,14 @@
 		<h1 class="text-3xl font-semibold tracking-tight">Welcome to Grooves!</h1>
 
 		{#if !auth.token}
-			<button
-				type="button"
+			<Button
+				size="lg"
+				variant="spotify"
+				icon={SpotifyFill}
 				onclick={() => location.assign(startLogin())}
-				class="inline-flex h-11 items-center gap-2 rounded-full bg-spotify px-5 font-semibold text-black transition-[filter] hover:brightness-110"
 			>
-				<SpotifyFill class="size-5" />
 				Sign In with Spotify
-			</button>
+			</Button>
 		{/if}
 	</div>
 

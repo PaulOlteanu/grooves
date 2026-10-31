@@ -64,11 +64,11 @@
 				</button>
 
 				<div class="min-w-0 flex-1 text-center">
-					<p class="flex items-center justify-center gap-1.5 text-raspberry">
-						<VolumeUpFill class="size-4 shrink-0" />
+					<p class="flex items-center justify-center gap-1.5 font-medium">
+						<VolumeUpFill class="size-4 shrink-0 text-raspberry" />
 						<span class="truncate">{playback.song_name}</span>
 					</p>
-					<p class="mt-0.5 truncate text-muted">{playback.artists}</p>
+					<p class="mt-0.5 truncate text-sm text-muted">{playback.artists}</p>
 				</div>
 
 				<button

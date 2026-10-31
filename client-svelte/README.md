@@ -71,27 +71,42 @@ no gradients, no monospace-as-aesthetic, no Inter, no Lucide.
 
 - **Dark only.** Tokens are in `src/routes/layout.css` (`@theme`):
 
-  | Token                 | Value                 | Use                                                                                   |
-  | --------------------- | --------------------- | ------------------------------------------------------------------------------------- |
-  | `bg`                  | `#111214`             | Page                                                                                  |
-  | `surface`             | `#1a1b1e`             | Left rail, search column, mini player, row hover                                      |
-  | `raised`              | `#24252a`             | Inputs, secondary buttons, selected playlist                                          |
-  | `line`                | `#2c2d32`             | Hover state of `raised`                                                               |
-  | `text` / `muted`      | `#e8e6e3` / `#8a8a8e` |                                                                                       |
-  | `seafoam` (primary)   | `#6fd6b8`             | Things you can act on or have selected: Play, selected playlist, "Added", focus rings |
-  | `raspberry` (second.) | `#d9466f`             | What's playing now (speaker icon + song), destructive confirm                         |
-  | `spotify`             | `#1db954`             | Only the Spotify sign-in button                                                       |
+  | Token                 | Value                 | Use                                                                      |
+  | --------------------- | --------------------- | ------------------------------------------------------------------------ |
+  | `bg`                  | `#111214`             | Page                                                                     |
+  | `surface`             | `#1a1b1e`             | Left rail, search column, mini player, row hover                         |
+  | `raised`              | `#24252a`             | Inputs, secondary buttons, selected playlist                             |
+  | `line`                | `#2c2d32`             | Hover state of `raised`                                                  |
+  | `text` / `muted`      | `#e8e6e3` / `#8a8a8e` |                                                                          |
+  | `seafoam` (primary)   | `#6fd6b8`             | Main action and current selection: Play, Done, "Added" tick, focus rings |
+  | `raspberry` (second.) | `#d9466f`             | Playing now (speaker icon), danger (error icon, Delete confirm)          |
+  | `spotify`             | `#1db954`             | Only the Spotify sign-in button                                          |
 
 - **Font:** Instrument Sans (variable, self-hosted via `@fontsource-variable`). Swappable in one
   place: `--font-sans`.
 - Separation comes from spacing and the `bg` → `surface` → `raised` steps, not borders. 4px
-  radius on art and inputs; pill buttons. No shadows.
-- **Nothing hidden behind hover.** Row actions are always visible but dimmed, and brighten on
+  radius on art, inputs and buttons; icon-only buttons are circles. No shadows.
+- **Nothing hidden behind hover.** Row actions are always visible (muted), and brighten on
   hover. Hover-only controls don't exist on touch.
 - **Icons:** Remix Icon via `unplugin-icons`:
   `import PlayFill from '~icons/ri/play-fill'`. Use `-line` by default and `-fill` for
   emphasis (play buttons, now-playing). Browse at https://remixicon.com.
 - **Home page copy stays as written**, scuffed on purpose. Restyle it, don't rewrite it.
+
+### Principles
+
+1. **Each kind of thing has one text colour everywhere.** Names (song, album, playlist) are
+   `text`; artists and metadata (counts, labels, hints) are `muted`. Size and weight show
+   what matters most on a screen, not colour.
+2. **Accents are for fills and icons, never text.** Seafoam marks the main action and the
+   current selection, raspberry marks "playing now" and danger, and Spotify green is only the
+   sign-in button. The raspberry speaker icon is the only now-playing signal.
+3. **Three text sizes, plus titles.** Page titles (`text-2xl`/`text-3xl`, semibold), body
+   (`text-base`) for names, and small (`text-sm`) for metadata and secondary controls. The nav
+   is the one exception (`md:text-lg`).
+4. **Three kinds of button.** Filled button for the main action (seafoam, dark text) or a
+   destructive one (raspberry); grey button (`raised`) for secondary actions; round `muted` icon
+   button with a `raised` hover. Minor actions are plain `muted` text links.
 
 ### Layout
 
@@ -109,7 +124,7 @@ no gradients, no monospace-as-aesthetic, no Inter, no Lucide.
   Done or Esc.
 - **New playlist** creates "New Playlist" immediately and opens it with the name in edit mode;
   no name prompt up front.
-- **Player page:** album title above the cover; below it the now-playing song (raspberry) and
+- **Player page:** album title above the cover; below it the now-playing song and
   the artist, with icon-only prev/next album buttons on either side. **It must never scroll:**
   the page is exactly the screen's height, each text line is truncated to one line, and the
   cover takes whatever space is left (measured, not estimated).

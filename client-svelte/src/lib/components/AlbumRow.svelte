@@ -25,8 +25,7 @@
 		onRemoveSong: (songIndex: number) => void;
 	} = $props();
 
-	const action =
-		'rounded-full p-2 text-muted/70 transition-colors hover:bg-raised hover:text-text group-hover:text-muted';
+	const action = 'rounded-full p-2 text-muted transition-colors hover:bg-raised hover:text-text';
 </script>
 
 <li>
@@ -70,21 +69,21 @@
 			{#each album.songs as song, i (song.spotify_id)}
 				{@const playing = song.spotify_id === playingSongId}
 				<li
-					class="group flex items-center gap-3 rounded-sm py-1.5 pr-1 pl-2 text-sm transition-colors hover:bg-surface"
+					class="group flex items-center gap-3 rounded-sm py-1.5 pr-1 pl-2 transition-colors hover:bg-surface"
 				>
-					<span class="flex w-5 justify-end text-muted tabular-nums">
+					<span class="flex w-5 justify-end text-sm text-muted tabular-nums">
 						{#if playing}
 							<VolumeUpFill class="size-3.5 text-raspberry" />
 						{:else}
 							{i + 1}
 						{/if}
 					</span>
-					<span class={['flex-1 truncate', playing && 'text-raspberry']}>{song.name}</span>
+					<span class={['flex-1 truncate', playing && 'font-medium']}>{song.name}</span>
 					<button
 						type="button"
 						title="Remove song"
 						onclick={() => onRemoveSong(i)}
-						class="rounded-full p-1 text-muted/50 transition-colors group-hover:text-muted hover:bg-raised hover:text-text"
+						class="rounded-full p-1 text-muted transition-colors hover:bg-raised hover:text-text"
 					>
 						<CloseLine class="size-4" />
 					</button>

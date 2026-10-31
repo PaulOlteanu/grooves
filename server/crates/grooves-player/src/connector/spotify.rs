@@ -8,6 +8,7 @@ use rspotify::model::{FullTrack, Offset, PlayableItem, RepeatState};
 use rspotify::prelude::OAuthClient;
 use rspotify::{AuthCodeSpotify, Token};
 use tokio::sync::broadcast;
+use tokio::time::Instant;
 use tokio_stream::wrappers::BroadcastStream;
 use tokio_util::task::AbortOnDropHandle;
 use tracing::{info, trace, warn};
@@ -15,6 +16,11 @@ use uuid::Uuid;
 
 use crate::connector::{Connector, ConnectorEvent, ConnectorStream, MakeConnector};
 use crate::spotify::SpotifyClients;
+
+/// How long to wait for Spotify to report that playback we started has begun.
+/// This must be shorter than the controller's playback timeout, so that if the user changes
+/// the song before Spotify reports the one we started, the controller still hears about it in time.
+const PLAYBACK_START_TIMEOUT: Duration = Duration::from_secs(6);
 
 pub struct MakeSpotifyConnector {
     spotify_clients: SpotifyClients,
@@ -56,9 +62,17 @@ pub struct SpotifyConnector {
 struct MonitorState {
     current_album: Option<Album>,
 
-    /// The last track the monitor saw playing. This is reset whenever playback is started,
-    /// so that the monitor always reports a `SongChange` afterwards, even if the track is the same.
+    /// The last track the monitor saw playing
     current_track_id: Option<TrackId>,
+
+    /// Set when we start playback. Spotify takes a moment to reflect it, so until Spotify
+    /// reports this track playing, the monitor ignores what it sees as probably stale.
+    awaiting: Option<AwaitingPlayback>,
+}
+
+struct AwaitingPlayback {
+    track_id: TrackId,
+    deadline: Instant,
 }
 
 impl SpotifyConnector {
@@ -111,17 +125,16 @@ impl Connector for SpotifyConnector {
             .await
             .context("failed to disable shuffle")?;
 
-        let offset = match start_index {
-            Some(index) => {
-                if let Some(id) = album.songs.get(index).map(|s| &s.spotify_id) {
-                    Some(Offset::Uri(id.uri()))
-                } else {
-                    album.original_songs.first().map(|id| Offset::Uri(id.uri()))
-                }
-            }
+        let start_track_id = match start_index {
+            Some(index) => album
+                .songs
+                .get(index)
+                .map(|s| &s.spotify_id)
+                .or_else(|| album.original_songs.first()),
 
-            None => album.original_songs.first().map(|id| Offset::Uri(id.uri())),
+            None => album.original_songs.first(),
         };
+        let offset = start_track_id.map(|id| Offset::Uri(id.uri()));
 
         self.spotify_client
             .start_context_playback(
@@ -135,7 +148,10 @@ impl Connector for SpotifyConnector {
 
         let mut monitor_state = self.monitor_state.lock().unwrap();
         monitor_state.current_album = Some(album.clone());
-        monitor_state.current_track_id = None;
+        monitor_state.awaiting = start_track_id.map(|track_id| AwaitingPlayback {
+            track_id: track_id.clone(),
+            deadline: Instant::now() + PLAYBACK_START_TIMEOUT,
+        });
 
         Ok(())
     }
@@ -208,6 +224,28 @@ impl SpotifyMonitor {
                 bail!("couldn't get current playback id");
             };
             let track_id = TrackId::from(track_id);
+
+            if let Some(awaiting) = &state.awaiting {
+                // Checking `is_playing` distinguishes the playback we started from a stale state
+                // that's paused on the same track (e.g. when an album finishes and is replayed)
+                let started = playback.is_playing && awaiting.track_id == track_id;
+                let expired = Instant::now() >= awaiting.deadline;
+
+                if !started && !expired {
+                    return Ok(());
+                }
+
+                if started {
+                    trace!("playback started");
+                } else {
+                    info!("playback didn't start in time, resuming normal monitoring");
+                }
+
+                // Reset the current track so that a `SongChange` is always sent, even if the
+                // track is the same as before, so the controller knows playback started
+                state.awaiting = None;
+                state.current_track_id = None;
+            }
 
             let song_changed = state
                 .current_track_id

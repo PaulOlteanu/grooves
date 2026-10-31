@@ -18,6 +18,7 @@ pub fn authed_routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(get_playlists, create_playlist))
         .routes(routes!(get_playlist, update_playlist, delete_playlist))
+        .routes(routes!(duplicate_playlist))
 }
 
 /// Converts albums into their model form, dropping any albums with no songs
@@ -199,6 +200,49 @@ async fn update_playlist(
     info!("updated playlist");
 
     Ok(Json(playlist.into()))
+}
+
+/// Copy a playlist, adding " (copy)" to its name
+#[utoipa::path(
+    post,
+    path = "/{playlist_id}/duplicate",
+    tag = "playlists",
+    params(("playlist_id" = i32, Path)),
+    responses(
+        (status = 201, description = "The new copy of the playlist", body = Playlist),
+        (status = 401, description = "Missing or invalid session token", body = ErrorResponse),
+        (status = 404, description = "Playlist not found", body = ErrorResponse),
+        (status = 500, description = "Internal server error", body = ErrorResponse),
+    ),
+    security(("bearer" = [])),
+)]
+#[debug_handler]
+#[tracing::instrument(
+    skip_all,
+    fields(playlist_id = playlist_id, new_playlist_id = tracing::field::Empty)
+)]
+async fn duplicate_playlist(
+    State(state): State<AppState>,
+    Extension(current_user): Extension<User>,
+    Path(playlist_id): Path<i32>,
+) -> GroovesResult<(StatusCode, Json<Playlist>)> {
+    let playlist: grooves_model::Playlist = sqlx::query_as(
+        r#"INSERT INTO playlists (name, user_id, albums)
+            SELECT name || ' (copy)', user_id, albums
+            FROM playlists
+            WHERE id = ? AND user_id = ?
+            RETURNING *"#,
+    )
+    .bind(playlist_id)
+    .bind(current_user.id)
+    .fetch_optional(&state.db_pool)
+    .await?
+    .ok_or(GroovesError::NotFound)?;
+
+    tracing::Span::current().record("new_playlist_id", playlist.id);
+    info!("duplicated playlist");
+
+    Ok((StatusCode::CREATED, Json(playlist.into())))
 }
 
 /// Delete a playlist
