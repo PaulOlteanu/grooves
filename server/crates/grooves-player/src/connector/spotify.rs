@@ -68,6 +68,11 @@ struct MonitorState {
     /// Set when we start playback. Spotify takes a moment to reflect it, so until Spotify
     /// reports this track playing, the monitor ignores what it sees as probably stale.
     awaiting: Option<AwaitingPlayback>,
+
+    /// Whether the playback we last started has actually begun. Until it has, the album can't
+    /// have ended, since Spotify sits paused on the first track when it fails to play an album,
+    /// which looks the same as an album that finished.
+    playback_started: bool,
 }
 
 struct AwaitingPlayback {
@@ -116,6 +121,10 @@ impl Connector for SpotifyConnector {
     }
 
     async fn play_album(&self, album: &Album, start_index: Option<usize>) -> anyhow::Result<()> {
+        // Cleared before the requests so the monitor can't report the previous album ending again
+        // while they're in flight
+        self.monitor_state.lock().unwrap().playback_started = false;
+
         self.spotify_client
             .repeat(RepeatState::Off, None)
             .await
@@ -205,7 +214,7 @@ impl SpotifyMonitor {
             return Ok(());
         };
 
-        let (track_id, song_changed, first_track_id) = {
+        let (track_id, song_changed, first_track_id, playback_started) = {
             let mut state = self.state.lock().unwrap();
 
             let Some(first_track_id) = state
@@ -235,15 +244,25 @@ impl SpotifyMonitor {
                     return Ok(());
                 }
 
+                state.awaiting = None;
+
                 if started {
                     trace!("playback started");
+                    state.playback_started = true;
+                } else if !playback.is_playing {
+                    info!("playback didn't start in time");
+                    drop(state);
+
+                    let _ = self.event_sender.send(ConnectorEvent::PlaybackFailed);
+                    return Ok(());
                 } else {
+                    // Something else is playing (e.g. the user changed the song), so playback works
                     info!("playback didn't start in time, resuming normal monitoring");
+                    state.playback_started = true;
                 }
 
                 // Reset the current track so that a `SongChange` is always sent, even if the
                 // track is the same as before, so the controller knows playback started
-                state.awaiting = None;
                 state.current_track_id = None;
             }
 
@@ -255,7 +274,7 @@ impl SpotifyMonitor {
                 state.current_track_id = Some(track_id.clone());
             }
 
-            (track_id, song_changed, first_track_id)
+            (track_id, song_changed, first_track_id, state.playback_started)
         };
 
         // If the playing song changed, send an event
@@ -270,7 +289,8 @@ impl SpotifyMonitor {
         // If the playback stopped at the first song of the album with 0 progress,
         // then we consider the album finished. When an album finishes Spotify returns to
         // the first track of the album, so this must check the original songs.
-        if !playback.is_playing
+        if playback_started
+            && !playback.is_playing
             && let Some(prog) = playback.progress
             && prog.is_zero()
             && first_track_id.is_some_and(|id| id == track_id)

@@ -48,6 +48,9 @@ struct ControllerState {
 
     /// The index of the current song in the album
     current_song_index: usize,
+
+    /// How many albums in a row failed to start playing
+    consecutive_failures: usize,
 }
 
 impl ControllerState {
@@ -233,6 +236,7 @@ impl Controller {
                     playlist,
                     current_album_index: 0,
                     current_song_index: 0,
+                    consecutive_failures: 0,
                 };
 
                 let playback_state = self.playback_state.insert(new_state);
@@ -291,6 +295,7 @@ impl Controller {
                     if idx != playback_state.current_song_index {
                         playback_state.current_song_index = idx;
                     }
+                    playback_state.consecutive_failures = 0;
 
                     self.send_state();
                     self.cancel_timeout();
@@ -335,6 +340,27 @@ impl Controller {
             }
 
             ConnectorEvent::AlbumEnd => self.play_next_album().await?,
+
+            ConnectorEvent::PlaybackFailed => {
+                let Some(playback_state) = self.playback_state.as_mut() else {
+                    return Ok(());
+                };
+
+                playback_state.consecutive_failures += 1;
+                warn!(
+                    album = %playback_state.current_album().name,
+                    "album failed to play, skipping it"
+                );
+
+                if playback_state.consecutive_failures >= playback_state.order.len() {
+                    anyhow::bail!("no album in the playlist could be played");
+                }
+
+                // The timeout from the failed album would otherwise expire while waiting for the
+                // next one to start
+                self.cancel_timeout();
+                self.play_next_album().await?;
+            }
 
             ConnectorEvent::ConnectionFailed => {
                 self.playback_state = None;

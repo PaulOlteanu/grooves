@@ -15,6 +15,10 @@ pub enum ConnectorEvent {
     },
     AlbumEnd,
 
+    /// Playback that was started didn't begin in time, and nothing is playing
+    /// (e.g. the album is no longer available).
+    PlaybackFailed,
+
     /// The connector gave up trying to watch playback after repeated failures.
     /// The connector should be considered unusable, and recreated.
     ConnectionFailed,
